@@ -818,33 +818,25 @@
     ],
     "collection_rewards": [
         {
-            "target": 5,
-            "item_id": 1002,
-            "count": 200,
-            "item_name": "点券",
-            "rarity": 3,
-            "rarity_color": null
-        },
-        {
             "target": 10,
             "item_id": 1002,
-            "count": 200,
+            "count": 1000,
             "item_name": "点券",
             "rarity": 3,
             "rarity_color": null
         },
         {
             "target": 20,
-            "item_id": 610312,
-            "count": 1,
-            "item_name": "熊有成竹",
+            "item_id": 1002,
+            "count": 2000,
+            "item_name": "点券",
             "rarity": 3,
-            "rarity_color": "B09DED"
+            "rarity_color": null
         },
         {
             "target": 30,
             "item_id": 1002,
-            "count": 300,
+            "count": 3000,
             "item_name": "点券",
             "rarity": 3,
             "rarity_color": null
@@ -852,7 +844,7 @@
         {
             "target": 40,
             "item_id": 1002,
-            "count": 688,
+            "count": 5000,
             "item_name": "点券",
             "rarity": 3,
             "rarity_color": null

@@ -9,7 +9,7 @@ const { pushChannelError, sendPushChannels } = require('../../services/push');
 const { addOrUpdateAccount, deleteAccount } = store;
 const { findAccountByRef } = require('../../services/account-resolver');
 const { updateRuntimeConfig, getRuntimeConfig, getDefaultSystemConfig, getDevicePresets, getTimeZoneOptions } = require('../../config/config');
-const { getAccId, getAccountIds, handleApiError, getAccountList, resolveAccId, } = require('./middleware');
+const { getAccId, getAccountIds, handleApiError, getAccountList, resolveAccId, getCurrentUser, } = require('./middleware');
 /** 账号列表对外投影：只下发「能否免扫码续期」的判定结果与续期账本，不下发凭证明文。 */
 function toPublicAccountsPayload(data, canPreflight, stats, canRecover) {
     const PRIVATE_CREDENTIAL_KEYS = ['refreshtoken', 'accesstoken', 'loginBuffer'];
@@ -41,18 +41,52 @@ function toPublicAccountsPayload(data, canPreflight, stats, canRecover) {
 /** 账号 Code 自动监听：聚合微信凭证到期与 QQ 掉线日志，给出每账号的补 Code 状态。 */
 function buildProviderCodeHealth(ctx) {
     const { buildCodeHealthSnapshot } = require('../../services/code-watch');
-    const accounts = ctx.provider.getAccounts().accounts || [];
+    const accounts = getAccountList(ctx);
     const rawLogs = ctx.provider.getAccountLogs ? ctx.provider.getAccountLogs(200) : [];
     return buildCodeHealthSnapshot(accounts, {
         accountLogs: Array.isArray(rawLogs) ? rawLogs : [],
         isAccountRunning: (id) => !!(ctx.provider.isAccountRunning && ctx.provider.isAccountRunning(id)),
     });
 }
+/**
+ * QQ 机器人推送服务挂在挂机进程（account-host）的 engine 上。
+ * 面板进程里 require 到的是另一个模块实例，activeService 永远是空的，
+ * 直接用它所有调用都会得到「推送服务未初始化」。
+ *
+ * 这里返回一个转发代理：方法调用统一走 provider['qqBotPush.xxx'] → /rpc，
+ * 由挂机进程真正执行。本地模式（provider 就是本进程）时仍然直接用原服务。
+ */
+function qqBotPushService(ctx) {
+    const local = require('../../services/qq-bot-push').getActiveQqBotPush();
+    if (local)
+        return local;
+    const provider = ctx && ctx.provider;
+    if (!provider)
+        return null;
+    const cache = new Map();
+    return new Proxy({}, {
+        get(_target, prop) {
+            if (typeof prop !== 'string')
+                return undefined;
+            if (!cache.has(prop)) {
+                cache.set(prop, (...args) => provider[`qqBotPush.${prop}`](...args));
+            }
+            return cache.get(prop);
+        },
+    });
+}
 function mountAccountRoutes(app, ctx) {
+    const { requireAdmin } = require('./middleware');
+    // 全局配置、登录方式、主题与推送设置只允许超级管理员修改
+    app.use(['/api/settings/qq-bot-push', '/api/settings/system-config', '/api/settings/login-config', '/api/settings/theme'], (req, res, next) => {
+        if (req.method === 'GET' || req.method === 'HEAD')
+            return next();
+        return requireAdmin(req, res, next);
+    });
     // API: 账号管理
     app.get('/api/accounts', (req, res) => {
         try {
-            const data = ctx.provider.getAccounts();
+            const data = { ...ctx.provider.getAccounts(), accounts: getAccountList(ctx) };
             // 只把「能不能免扫码恢复」的判定结果发给浏览器，不下发长效凭证明文。
             // 两个口径都要发：wxPreflightSupported = 能滚 token（wxid + refreshtoken），
             // wxCanRecover = 掉线后能免扫码换 Code（再加上只有 loginBuffer 的情况），
@@ -110,7 +144,7 @@ function mountAccountRoutes(app, ctx) {
             const { ensureFreshGameCode } = require('../../services/wx-credential');
             const { tryRefreshQqGameCode } = require('../../services/qq-credential');
             const accountId = resolveAccId(ctx, req.params.id) || String(req.params.id || '');
-            const accounts = ctx.provider.getAccounts().accounts || [];
+            const accounts = getAccountList(ctx);
             const health = buildProviderCodeHealth(ctx);
             const target = (health.items || []).find((entry) => String(entry.accountId) === accountId);
             const result = await autoFixAccountCode(accountId, {
@@ -137,7 +171,7 @@ function mountAccountRoutes(app, ctx) {
     async function refreshWxCredentials(req, res) {
         try {
             const { hasRenewableCredential, ensureFreshGameCode } = require('../../services/wx-credential');
-            const accounts = (ctx.provider.getAccounts().accounts || []);
+            const accounts = getAccountList(ctx);
             const wxAccounts = accounts.filter((account) => String(account.platform || '') === 'wx');
             const targetAccounts = wxAccounts.filter((account) => hasRenewableCredential(account));
             if (targetAccounts.length === 0) {
@@ -225,7 +259,9 @@ function mountAccountRoutes(app, ctx) {
             const updateRef = body.id || (remarkMatchedAccount && remarkMatchedAccount.id) || '';
             const isUpdate = !!updateRef;
             const resolvedUpdateId = isUpdate ? resolveAccId(ctx, updateRef) : '';
-            const payload = isUpdate ? { ...body, id: resolvedUpdateId || String(updateRef) } : body;
+            const payload = isUpdate
+                ? { ...body, id: resolvedUpdateId || String(updateRef) }
+                : { ...body, ownerId: (getCurrentUser() || {}).userId || 'admin' };
             let wasRunning = false;
             if (isUpdate && ctx.provider.isAccountRunning) {
                 wasRunning = ctx.provider.isAccountRunning(payload.id);
@@ -234,7 +270,7 @@ function mountAccountRoutes(app, ctx) {
             let onlyRemarkChanged = false;
             let previousCode = '';
             if (isUpdate) {
-                const oldAccounts = ctx.provider.getAccounts();
+                const oldAccounts = { accounts: getAccountList(ctx) };
                 const oldAccount = oldAccounts.accounts.find((a) => a.id === payload.id);
                 if (oldAccount) {
                     previousCode = String(oldAccount.code || '').trim();
@@ -250,14 +286,16 @@ function mountAccountRoutes(app, ctx) {
             // （web/src/components/AccountModal.vue 的 submitPendingQrAccount），
             // 于是下面那条「之前在运行吗」对停止中的账号恒为假 ⇒ 旧逻辑只写存档、
             // 既不启动账号也不报错 ⇒ 面板上点完「重新登录」毫无动静，看着像登录失败。
-            // ⇒ 停止中的账号拿到**新**登录码时直接把它拉起来；提交的还是那个用过的码时
+            // ⇒ 停止中的账号拿到新登录码时直接把它拉起来；提交的还是那个用过的码时
             // 明确报错（微信 Code 一次性，旧码必然连不上，报错比沉默有用）。
+            console.log('[account-save] 收到请求', { id: payload.id || '(无=新增)', name: payload.name, platform: payload.platform, codeLen: String(payload.code || '').length, isUpdate });
             const submittedCode = typeof payload.code === 'string' ? String(payload.code).trim() : '';
             const codeChanged = !!submittedCode && submittedCode !== previousCode;
             // 编辑态微信扫码：/api/wx-login/tasks/:id/code 已经把新 Code 写回账号，
             // 这里收到的必然是「同一个 Code」。前端显式带标记，避免被当成旧码拒绝，
             // 同时仍要负责把停止中的账号拉起来。
             const qrCodeAlreadySaved = payload.wxQrCodeSaved === true;
+            console.log('[account-save] 码比对', { codeChanged, prevLen: String(previousCode || '').length, newLen: submittedCode.length, wasRunning });
             const data = addOrUpdateAccount(payload);
             if (ctx.provider.addAccountLog) {
                 const accountId = isUpdate ? String(payload.id) : String((data.accounts.at(-1) || {}).id || '');
@@ -277,6 +315,14 @@ function mountAccountRoutes(app, ctx) {
                 await ctx.provider.restartAccount(payload.id);
             }
             else if (wasRunning && !onlyRemarkChanged) {
+                // 运行中的账号收到的仍是存档里的那个码 ⇒ 用户只是在编辑其它字段，
+                // 拿这个过期 code 去重启会把正在跑的连接踢掉、还连不回来。只保存，不重启。
+                // 扫码接口已经把新码写回账号时（qrCodeAlreadySaved），这里的「码没变化」
+                // 是扫码造成的结果，不是用户重复提交旧码：必须继续重启，否则重登不生效。
+                if (submittedCode && !codeChanged && !qrCodeAlreadySaved) {
+                    res.json({ ok: true, data, warning: '账号信息已保存。当前登录码没有变化，未重启连接；如需重新登录请扫码获取新的 Code' });
+                    return;
+                }
                 // 如果是更新，且之前在运行，且不是仅修改备注，则重启
                 await ctx.provider.restartAccount(payload.id);
             }
@@ -286,7 +332,28 @@ function mountAccountRoutes(app, ctx) {
                 await ctx.provider.startAccount(payload.id);
             }
             else if (!wasRunning && submittedCode && !codeChanged) {
-                res.json({ ok: false, error: '登录码没有变化：这个 Code 已经被用过，请重新扫码获取新的 Code' });
+                // 编辑态表单会把存档里的 code 原样回传（AccountModal.vue 初始化时
+                // form.code = editData.code），这并不代表用户想重新登录。
+                // 旧实现直接返回 ok:false ⇒ 打开编辑点一下保存就「保存失败」。
+                const savedAccount = (data.accounts || []).find((a) => String(a.id) === String(payload.id));
+                // 微信账号只要还留着 refreshtoken / loginBuffer，就能免扫码换回登录态。
+                // 这种账号没必要逼用户再扫一次码：直接拉起来，失败了再让他扫。
+                const canRestoreFromCredential = (() => {
+                    if (!savedAccount)
+                        return false;
+                    if (String(savedAccount.platform || '').toLowerCase() !== 'wx')
+                        return false;
+                    const refresh = String(savedAccount.refreshtoken || '').trim();
+                    const buffer = String(savedAccount.loginBuffer || '').trim();
+                    return !!(refresh || buffer);
+                })();
+                if (canRestoreFromCredential) {
+                    await ctx.provider.startAccount(payload.id);
+                    res.json({ ok: true, data, warning: '账号信息已保存，正在用已保存的微信凭证自动恢复上线' });
+                    return;
+                }
+                // 没有任何可复用凭证（例如 QQ 账号只有一次性 Code）时，才需要重新扫码。
+                res.json({ ok: true, data, warning: '账号信息已保存。这个登录码是之前用过的，且账号没有可自动续期的凭证，如需上线请重新扫码获取新的 Code' });
                 return;
             }
             res.json({ ok: true, data });
@@ -298,7 +365,7 @@ function mountAccountRoutes(app, ctx) {
     app.delete('/api/accounts/:id', async (req, res) => {
         try {
             const resolvedId = resolveAccId(ctx, req.params.id) || String(req.params.id || '');
-            const before = ctx.provider.getAccounts();
+            const before = { accounts: getAccountList(ctx) };
             const target = findAccountByRef(before.accounts || [], req.params.id);
             // 账号要被删掉，任何一条「等待重登」的定时器都必须先撤掉，
             // 否则到点它会用一个已经不存在的账号去换 Code 并把进程拉起来。
@@ -569,10 +636,10 @@ function mountAccountRoutes(app, ctx) {
     // ===== QQ 机器人单聊推送（重要日志） =====
     app.get('/api/settings/qq-bot-push', async (_req, res) => {
         try {
-            const svc = require('../../services/qq-bot-push').getActiveQqBotPush();
+            const svc = qqBotPushService(ctx);
             const saved = store.getQqBotPush ? store.getQqBotPush() : {};
-            const config = svc ? svc.getConfig() : saved;
-            const status = svc ? svc.getStatus() : {};
+            const config = svc ? await svc.getConfig() : saved;
+            const status = svc ? await svc.getStatus() : {};
             res.json({ ok: true, data: { config, status } });
         }
         catch (e) {
@@ -581,10 +648,10 @@ function mountAccountRoutes(app, ctx) {
     });
     app.post('/api/settings/qq-bot-push', async (req, res) => {
         try {
-            const svc = require('../../services/qq-bot-push').getActiveQqBotPush();
+            const svc = qqBotPushService(ctx);
             const body = (req.body && typeof req.body === 'object') ? req.body : {};
-            const config = svc ? svc.setConfig(body) : (store.setQqBotPush ? store.setQqBotPush(body) : body);
-            const status = svc ? svc.getStatus() : {};
+            const config = svc ? await svc.setConfig(body) : (store.setQqBotPush ? store.setQqBotPush(body) : body);
+            const status = svc ? await svc.getStatus() : {};
             res.json({ ok: true, data: { config, status } });
         }
         catch (e) {
@@ -593,7 +660,7 @@ function mountAccountRoutes(app, ctx) {
     });
     app.post('/api/settings/qq-bot-push/test', async (_req, res) => {
         try {
-            const svc = require('../../services/qq-bot-push').getActiveQqBotPush();
+            const svc = qqBotPushService(ctx);
             if (!svc)
                 return res.status(500).json({ ok: false, error: '推送服务未初始化' });
             const result = await svc.testSend();
@@ -605,10 +672,10 @@ function mountAccountRoutes(app, ctx) {
     });
     app.post('/api/settings/qq-bot-push/capture', async (_req, res) => {
         try {
-            const svc = require('../../services/qq-bot-push').getActiveQqBotPush();
+            const svc = qqBotPushService(ctx);
             if (!svc)
                 return res.status(500).json({ ok: false, error: '推送服务未初始化' });
-            svc.startCapture();
+            await svc.startCapture();
             res.json({ ok: true, message: '已开始监听网关，请用 QQ 给机器人发一条消息' });
         }
         catch (e) {
@@ -617,9 +684,9 @@ function mountAccountRoutes(app, ctx) {
     });
     app.get('/api/settings/qq-bot-push/users', async (_req, res) => {
         try {
-            const svc = require('../../services/qq-bot-push').getActiveQqBotPush();
-            const users = svc ? svc.getUsers() : [];
-            res.json({ ok: true, data: { users, currentOpenid: svc ? svc.getConfig().openid : '' } });
+            const svc = qqBotPushService(ctx);
+            const users = svc ? await svc.getUsers() : [];
+            res.json({ ok: true, data: { users, currentOpenid: svc ? (await svc.getConfig()).openid : '' } });
         }
         catch (e) {
             handleApiError(res, e);
@@ -627,10 +694,10 @@ function mountAccountRoutes(app, ctx) {
     });
     app.post('/api/settings/qq-bot-push/select-user', async (req, res) => {
         try {
-            const svc = require('../../services/qq-bot-push').getActiveQqBotPush();
+            const svc = qqBotPushService(ctx);
             if (!svc)
                 return res.status(500).json({ ok: false, error: '推送服务未初始化' });
-            const config = svc.selectUser(String((req.body || {}).openid || ''));
+            const config = await svc.selectUser(String((req.body || {}).openid || ''));
             res.json({ ok: true, data: { config } });
         }
         catch (e) {
@@ -639,8 +706,8 @@ function mountAccountRoutes(app, ctx) {
     });
     app.get('/api/settings/qq-bot-push/details', async (_req, res) => {
         try {
-            const svc = require('../../services/qq-bot-push').getActiveQqBotPush();
-            const details = svc && typeof svc.getDetails === 'function' ? svc.getDetails() : { records: [], queue: [], media: [] };
+            const svc = qqBotPushService(ctx);
+            const details = svc && typeof svc.getDetails === 'function' ? await svc.getDetails() : { records: [], queue: [], media: [] };
             res.json({ ok: true, data: details });
         }
         catch (e) {
@@ -649,12 +716,12 @@ function mountAccountRoutes(app, ctx) {
     });
     app.post('/api/settings/qq-bot-push/delete-records', async (req, res) => {
         try {
-            const svc = require('../../services/qq-bot-push').getActiveQqBotPush();
+            const svc = qqBotPushService(ctx);
             if (!svc || typeof svc.deleteRecordsByDate !== 'function') {
                 return res.status(500).json({ ok: false, error: '推送服务未初始化' });
             }
-            const removed = svc.deleteRecordsByDate(String((req.body || {}).dateKey || ''));
-            res.json({ ok: true, data: { removed, details: svc.getDetails() } });
+            const removed = await svc.deleteRecordsByDate(String((req.body || {}).dateKey || ''));
+            res.json({ ok: true, data: { removed, details: await svc.getDetails() } });
         }
         catch (e) {
             return res.status(400).json({ ok: false, error: e?.message || '删除记录失败' });
@@ -662,11 +729,11 @@ function mountAccountRoutes(app, ctx) {
     });
     app.post('/api/settings/qq-bot-push/delete-user', async (req, res) => {
         try {
-            const svc = require('../../services/qq-bot-push').getActiveQqBotPush();
+            const svc = qqBotPushService(ctx);
             if (!svc)
                 return res.status(500).json({ ok: false, error: '推送服务未初始化' });
             const result = svc.deleteUser(String((req.body || {}).openid || ''));
-            res.json({ ok: true, data: { ...result, config: svc.getConfig(), status: svc.getStatus() } });
+            res.json({ ok: true, data: { ...result, config: await svc.getConfig(), status: await svc.getStatus() } });
         }
         catch (e) {
             return res.status(400).json({ ok: false, error: e?.message || '删除用户失败' });

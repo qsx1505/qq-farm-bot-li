@@ -10,12 +10,13 @@ const path = require('node:path');
 const express = require('express');
 
 const { CONFIG } = require('../../config/config');
-const { getResourcePath, getGameConfigOverlayDir } = require('../../config/runtime-paths');
+const { getResourcePath } = require('../../config/runtime-paths');
 const { createModuleLogger } = require('../../services/logger');
 
 const { createAdminContext } = require('./context');
 const { mountAuthRoutes } = require('./auth-routes');
 const { mountAccountRoutes } = require('./account-routes');
+const { mountCaptureLoginRoutes } = require('./capture-login-routes');
 const { mountFarmRoutes } = require('./farm-routes');
 const { mountFriendRoutes } = require('./friend-routes');
 const { mountCloseFriendRoutes } = require('./close-friend-routes');
@@ -23,9 +24,9 @@ const { mountActivityCenterRoutes } = require('./activity-center-routes');
 const { mountCommerceRoutes } = require('./commerce-routes');
 const { mountDebugRoutes } = require('./debug-routes');
 const { mountSystemUpdateRoutes } = require('./system-update-routes');
+const { mountUserRoutes } = require('./user-routes');
 const { mountSmtpRoutes } = require('./smtp-routes');
 const { mountGiftCodeRoutes } = require('./giftcode-routes');
-const { mountGameResourceSyncRoutes } = require('./game-resource-sync-routes');
 const { readWebBuildInfo } = require('./web-version');
 const { mountWxLoginRoutes } = require('./wx-login-routes');
 const { mountQqLoginRoutes } = require('./qq-login-routes');
@@ -98,6 +99,14 @@ function startAdminServer(dataProvider: any): void {
                         const base = path.basename(filePath).toLowerCase();
                         if (base === 'index.html' || base === 'version.json') {
                             setNoStoreHeaders(staticRes);
+                            return;
+                        }
+                        // /assets/ 下的文件名带内容哈希（index-DstAfTOe.js），
+                        // 内容一变文件名就变，可以放心长缓存。否则 express.static
+                        // 默认发 max-age=0，浏览器每次刷新都要重新验证全部资源
+                        // （7 个文件约 276KB），首屏凭空多出好几轮往返。
+                        if (filePath.split(path.sep).includes('assets')) {
+                            staticRes.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
                         }
                     },
                 });
@@ -133,20 +142,8 @@ function startAdminServer(dataProvider: any): void {
         adminLogger.warn('web build not found', { webDist });
         app.get('/', (_req: any, res: any) => sendDynamicIndex(res, 200));
     }
-    // 官方资源热同步的覆盖层优先：新版本配置/图标落在 data/game-config-sync，
-    // 命中就返回覆盖层文件，没命中再回落到内置目录。
-    const overlayStaticCache = new Map<string, any>();
-    app.use('/game-config', (req: any, res: any, next: any) => {
-        const overlayDir = getGameConfigOverlayDir();
-        if (!overlayDir || !fs.existsSync(overlayDir)) return next();
-        let mw = overlayStaticCache.get(overlayDir);
-        if (!mw) {
-            mw = express.static(overlayDir, { maxAge: 0, dotfiles: 'ignore' });
-            overlayStaticCache.set(overlayDir, mw);
-        }
-        return mw(req, res, next);
-    });
-    app.use('/game-config', express.static(getResourcePath('gameConfig')));
+    // 阶段贴图基本不随版本变，给个中长缓存；路径不带哈希，别用一年。
+    app.use('/game-config', express.static(getResourcePath('gameConfig'), { maxAge: '7d' }));
     // 网页产物里也带一份阶段贴图（web/dist/game-config/plant_images，由
     // web/scripts/copy-plant-images.mjs 在构建后同步）。只部署网页端、或发布包里
     // 恰好缺图时在这里兜底命中，前端引用的 URL 完全不变。
@@ -165,7 +162,7 @@ function startAdminServer(dataProvider: any): void {
             const dir = dirs[idx++];
             let mw = webConfigStaticCache.get(dir);
             if (!mw) {
-                mw = express.static(dir, { maxAge: 0, dotfiles: 'ignore' });
+                mw = express.static(dir, { maxAge: '7d', dotfiles: 'ignore' });
                 webConfigStaticCache.set(dir, mw);
             }
             mw(req, res, step);
@@ -181,13 +178,14 @@ function startAdminServer(dataProvider: any): void {
     mountFriendRoutes(app, ctx);
     mountCloseFriendRoutes(app, ctx);
     mountAccountRoutes(app, ctx);
+    mountCaptureLoginRoutes(app, ctx);
     mountActivityCenterRoutes(app, ctx);
     mountCommerceRoutes(app, ctx);
     mountDebugRoutes(app, ctx);
     mountSystemUpdateRoutes(app, ctx);
+    mountUserRoutes(app, ctx);
     mountSmtpRoutes(app, ctx);
     mountGiftCodeRoutes(app, ctx);
-    mountGameResourceSyncRoutes(app, ctx);
 
     // SPA fallback
     app.get('*', (req: any, res: any) => {

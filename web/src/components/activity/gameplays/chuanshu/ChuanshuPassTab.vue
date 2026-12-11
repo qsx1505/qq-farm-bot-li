@@ -70,15 +70,21 @@ function number(value: string | number) {
           <span>{{ target(tier) ? `${target(tier).toLocaleString('zh-CN')} 积分` : '无门槛' }}</span>
         </header>
 
+        <!--
+          两轨奖励在协议里是两个不同字段（milk-tea.proto / GrowthFundTierView）：
+            field 3 = paid_reward  进阶轨：点券×688、川蜀远山（209002）、麻将 等
+            field 5 = free_reward  免费轨：金豆豆×200、种子礼包、小铜锅、火把 等
+          proto 原先漏了 field 5，前端只能拿 paid 那份重复渲染两栏，才出现「免费档错误」。
+        -->
         <div class="lane lane--free">
           <span class="lane__tag">免费</span>
           <div class="lane__items">
-            <span v-for="(item, index) in tier.rewards" :key="`${tier.id}-f-${index}`" class="lane__item">
-              <i class="lane__icon">{{ item.name.slice(0, 1) }}</i>
-              <span class="lane__name">{{ item.name }}</span>
+            <span v-for="(item, index) in tier.freeRewards" :key="`${tier.id}-f-${index}`" class="lane__item">
+              <i class="lane__icon">{{ (item.name || item.id || '?').slice(0, 1) }}</i>
+              <span class="lane__name">{{ item.name || `道具 ${item.id}` }}</span>
               <small>×{{ number(item.count) }}</small>
             </span>
-            <span v-if="!tier.rewards.length" class="lane__empty">—</span>
+            <span v-if="!tier.freeRewards?.length" class="lane__empty">—</span>
           </div>
           <span class="lane__state">{{ stateLabel(tier) }}</span>
         </div>
@@ -87,11 +93,11 @@ function number(value: string | number) {
           <span class="lane__tag">进阶</span>
           <div class="lane__items">
             <span v-for="(item, index) in tier.rewards" :key="`${tier.id}-p-${index}`" class="lane__item">
-              <i class="lane__icon">{{ item.name.slice(0, 1) }}</i>
-              <span class="lane__name">{{ item.name }}</span>
+              <i class="lane__icon">{{ (item.name || item.id || '?').slice(0, 1) }}</i>
+              <span class="lane__name">{{ item.name || `道具 ${item.id}` }}</span>
               <small>×{{ number(item.count) }}</small>
             </span>
-            <span v-if="!tier.rewards.length" class="lane__empty">—</span>
+            <span v-if="!tier.rewards?.length" class="lane__empty">—</span>
           </div>
           <span class="lane__state">{{ unlocked ? stateLabel(tier) : '未解锁' }}</span>
         </div>

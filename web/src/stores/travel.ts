@@ -311,7 +311,10 @@ export interface TravelActivityDto {
 export interface TravelPassTierDto {
   id: number
   state: number
+  /** 进阶轨（协议 field 3 = paid_reward） */
   rewards: TravelItemDto[]
+  /** 免费轨（协议 field 5 = free_reward；proto 原先漏了这个字段） */
+  freeRewards: TravelItemDto[]
   conditions: Array<{ type: string, current: number, target: number, reached: boolean }>
 }
 

@@ -459,14 +459,26 @@ message GrowthFundConditionView {
 message GrowthFundTierView {
     int32 tier_id = 1;
     repeated GrowthFundConditionView conditions = 2;
-    repeated corepb.Item reward = 3;
+    // 进阶（付费轨）奖励。铁证：tier40 这组里有「点券×688」，付费货币不进免费轨；
+    // extra.tips 也写「解锁进阶奖励还可领取 川蜀远山装扮」，川蜀远山（209002）就在这组。
+    repeated corepb.Item paid_reward = 3;
     int32 state = 4;
+    // 免费轨奖励。proto 原先漏了这个字段（field 5），导致前端只能拿 paid 那份凑两栏。
+    // 内容是小额道具：金豆豆×200、种子礼包、小铜锅、火把等。
+    repeated corepb.Item free_reward = 5;
+    // 只出现在 tier 1（值=1），含义未知，保留避免解码丢弃。
+    int32 field_6 = 6;
 }
 
 message ActivityBodyGrowthFund {
     bool unlocked = 1;
     repeated corepb.Item unlock_cost = 2;
     repeated GrowthFundTierView tiers = 3;
+    // 回包里还能观察到这几个标量（实测 1 / 2 / 10 / 1009），proto 原先未定义。
+    int32 field_5 = 5;
+    int32 field_6 = 6;
+    int32 field_7 = 7;
+    int32 field_8 = 8;
 }
 
 message UnlockGrowthFundRsp {

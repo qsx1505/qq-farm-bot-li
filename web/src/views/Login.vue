@@ -128,7 +128,7 @@ onMounted(fetchGameVersion)
             QQ农场智能助手
           </h1>
           <p class="logo-subtitle">
-            超级管理员登录
+            账号登录
           </p>
         </div>
       </header>
@@ -188,15 +188,19 @@ onMounted(fetchGameVersion)
         </BaseButton>
       </form>
 
+      <div class="register-entry">
+        没有账号？
+        <RouterLink to="/register" class="register-link">
+          立即注册
+        </RouterLink>
+      </div>
+
       <footer class="card-footer">
         <div class="footer-info">
           <span>Web v{{ appVersion }}</span>
           <span v-if="gameVersion">QQ {{ gameVersion }}</span>
           <span v-if="wxGameVersion">微信 {{ wxGameVersion }}</span>
         </div>
-        <a href="https://github.com/liyangpengs/qq-farm-bot" target="_blank" rel="noopener noreferrer" class="github-link" aria-label="GitHub">
-          <span class="i-carbon-logo-github" />
-        </a>
       </footer>
     </section>
   </main>
@@ -346,6 +350,23 @@ onMounted(fetchGameVersion)
 
 .submit-btn {
   margin-top: 2px;
+}
+
+.register-entry {
+  margin-top: 16px;
+  color: var(--ui-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.register-link {
+  color: var(--ui-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.register-link:hover {
+  text-decoration: underline;
 }
 
 .card-footer {

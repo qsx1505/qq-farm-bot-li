@@ -72,13 +72,18 @@ const router = createRouter({
       name: 'login',
       component: () => import('@/views/Login.vue'),
     },
+    {
+      path: '/register',
+      name: 'register',
+      component: () => import('@/views/Register.vue'),
+    },
   ],
 })
 
 router.beforeEach(async (to, _from) => {
   NProgress.start()
 
-  if (to.name === 'login') {
+  if (to.name === 'login' || to.name === 'register') {
     if (!adminToken.value) {
       validatedToken = ''
       return true

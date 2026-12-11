@@ -9,6 +9,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseTextarea from '@/components/ui/BaseTextarea.vue'
+import { useToastStore } from '@/stores/toast'
 import { runWxLoginStatusPoll } from '@/utils/wx-login-poll'
 
 const props = defineProps<{
@@ -20,7 +21,10 @@ const emit = defineEmits(['close', 'saved'])
 
 const loading = ref(false)
 const errorMessage = ref('')
-const activeLoginTab = ref<'code' | 'wx_qr' | 'qq_qr'>('code')
+// 保存成功但需要提醒的情况（例如登录码是之前用过的）：不能当成失败，
+// 但也不能一声不响地关窗——用户会以为已经上线了。
+const warningMessage = ref('')
+const activeLoginTab = ref<'code' | 'wx_qr' | 'qq_qr' | 'capture'>('code')
 const loginSettingsLoaded = ref(false)
 const loginSettings = ref({
   wechatQrLogin: true,
@@ -107,6 +111,90 @@ const qqStatus = ref('')
 const qqError = ref('')
 const qqLoading = ref(false)
 const qqQrUrl = ref('')
+
+// ===== 抓包登录：复用 fark.qsxfr.top 上的 farm-capture 服务 =====
+const captureSession = ref<any>(null)
+const captureStatus = ref('')
+const captureCode = ref('')
+const captureLoading = ref(false)
+const captureError = ref('')
+const captureCertUrl = '/api/capture-login/cert'
+let capturePollTimer: ReturnType<typeof setTimeout> | undefined
+
+function stopCapturePolling() {
+  if (capturePollTimer) {
+    clearTimeout(capturePollTimer)
+    capturePollTimer = undefined
+  }
+}
+
+async function pollCaptureSession() {
+  const session = captureSession.value
+  if (!session?.id) return
+  try {
+    const res = await api.get(`/api/capture-login/session/${session.id}`, { skipErrorToast: true } as any)
+    const next = res.data?.session || {}
+    captureStatus.value = String(next.status || '')
+    if (next.code) {
+      captureCode.value = String(next.code)
+      // 直接填进 Code 输入框，用户点保存就走原有保存流程。
+      // 平台一并改成 qq：这条码是 QQ 抓来的，不能沿用「手动填码」里选过的微信。
+      form.code = String(next.code)
+      form.platform = 'qq'
+      // 抓包同时拿到头像地址时一并写入：后端要从这里的 openid 预绑用户上下文，
+      // 否则 TSDK 加密会因缺少用户信息崩在 memory access out of bounds。
+      if (next.avatar)
+        form.avatar = String(next.avatar)
+      stopCapturePolling()
+      toast.success('已抓到 Code，已填入输入框，点保存即可')
+      return
+    }
+  } catch {}
+  if (captureStatus.value !== 'stopped' && captureSession.value?.id) {
+    capturePollTimer = setTimeout(() => void pollCaptureSession(), 2000)
+  }
+}
+
+async function startCapture() {
+  captureError.value = ''
+  captureCode.value = ''
+  stopCapturePolling()
+  captureLoading.value = true
+  try {
+    // 抓包登录只做 QQ 小程序（微信对腾讯域名做了证书校验，抓包解不开）
+    const res = await api.post('/api/capture-login/session/start', { platform: 'qq' }, { timeout: 30000 } as any)
+    const session = res.data?.session || {}
+    if (!session.id) {
+      captureError.value = '抓包服务没有返回会话'
+      return
+    }
+    captureSession.value = session
+    captureStatus.value = String(session.status || 'waiting')
+    capturePollTimer = setTimeout(() => void pollCaptureSession(), 1500)
+  } catch (e: any) {
+    captureError.value = getApiErrorMessage(e?.response?.data, e?.message || '启动抓取失败')
+  } finally {
+    captureLoading.value = false
+  }
+}
+
+async function stopCapture() {
+  stopCapturePolling()
+  const session = captureSession.value
+  captureSession.value = null
+  captureStatus.value = ''
+  if (!session?.id) return
+  try {
+    await api.post(`/api/capture-login/session/${session.id}/stop`, {}, { skipErrorToast: true } as any)
+  } catch {}
+}
+
+function useCaptureCode() {
+  if (!captureCode.value) return
+  form.code = captureCode.value
+  activeLoginTab.value = 'code'
+}
+
 let qqPollTimer: ReturnType<typeof setTimeout> | undefined
 let qqFlowVersion = 0
 let qqPollController: AbortController | undefined
@@ -122,10 +210,13 @@ const qqQrLoginEnabled = computed(() => loginSettingsLoaded.value && loginSettin
 const form = reactive({
   name: '',
   code: '',
+  avatar: '',
   platform: 'qq' as 'qq' | 'wx',
 })
 
 // 添加账号
+const toast = useToastStore()
+
 async function addAccount(data: any, isRelogin = false) {
   const name = String(data?.name || '').trim()
   if (!isRelogin && !name) {
@@ -135,11 +226,17 @@ async function addAccount(data: any, isRelogin = false) {
 
   loading.value = true
   errorMessage.value = ''
+  warningMessage.value = ''
   try {
     const res = await api.post('/api/accounts', { ...data, name })
     if (res.data.ok) {
+      const warning = String(res.data.warning || '').trim()
+      // 存进去了就关窗。账号是否真的连上，账号列表里的状态点会如实显示；
+      // 卡在窗口里反而让人以为保存失败。
       emit('saved')
       close()
+      if (warning)
+        toast.warning(warning)
       return true
     }
     else {
@@ -163,8 +260,20 @@ function clearQrNameSubmitTimer() {
   }
 }
 
+/** 扫码拿不到昵称时的默认账号名，带时分避免重名。 */
+function defaultQrName(platform: 'wx' | 'qq') {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const suffix = `${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}`
+  return platform === 'wx' ? `微信${suffix}` : `QQ${suffix}`
+}
+
 async function addQrAccount(platform: 'wx' | 'qq', code: string, nickname: string, credential: Record<string, any> | null = null, codeSaved = false) {
-  const name = form.name.trim() || nickname
+  const name = form.name.trim() || nickname || defaultQrName(platform)
+  // 扫码拿到的就是刚签发、可用的登录码，必须同步进表单。
+  // 编辑已有账号时 form.code 预填的是存档里的旧 code；不同步的话，
+  // 用户扫完码点「保存」，提交上去的仍是旧 code，后端会判成「码没变化」。
+  form.code = code
   if (platform === 'wx') {
     wxPendingCode = code
     wxPendingCodeSaved = codeSaved
@@ -177,19 +286,9 @@ async function addQrAccount(platform: 'wx' | 'qq', code: string, nickname: strin
     qqPendingCode = code
   }
 
-  if (!name) {
-    if (platform === 'wx') {
-      wxStatus.value = '登录授权已完成，等待填写账号备注'
-      wxError.value = '未获取到微信昵称，请填写账号备注'
-    }
-    else {
-      qqStatus.value = '登录授权已完成，等待填写账号备注'
-      qqError.value = '未获取到 QQ 昵称，请填写账号备注'
-    }
-    return
-  }
-
-  form.name = name
+  // 昵称拿不到不算失败，用可读的默认名先把账号存下来。
+  const resolvedName = name || defaultQrName(platform)
+  form.name = resolvedName
   await submitPendingQrAccount(platform)
 }
 
@@ -197,8 +296,11 @@ async function submitPendingQrAccount(platform: 'wx' | 'qq') {
   const name = form.name.trim() || props.editData?.name || ''
   const code = platform === 'wx' ? wxPendingCode : qqPendingCode
   const codeSaved = platform === 'wx' && wxPendingCodeSaved
-  if (!name || !code || !props.show || activeLoginTab.value !== `${platform}_qr`)
+  console.log('[qr-save] 尝试保存', { platform, name: name || '(空)', codeLen: code ? code.length : 0, show: props.show, tab: activeLoginTab.value, editId: props.editData?.id || '(新增)' })
+  if (!name || !code || !props.show || activeLoginTab.value !== `${platform}_qr`) {
+    console.warn('[qr-save] 守卫拦下，未提交', { reason: !name ? '昵称为空' : !code ? '无待提交code' : !props.show ? '弹窗已关' : 'Tab不是扫码页' })
     return
+  }
 
   if (platform === 'wx') {
     wxPendingCode = ''
@@ -238,10 +340,14 @@ async function submitPendingQrAccount(platform: 'wx' | 'qq') {
         }
       : {}),
   }
+  console.log('[qr-save] 提交 payload', { id: payload.id || '(新)', name: payload.name, codeLen: String(payload.code || '').length })
   const saved = await addAccount(payload, !!props.editData)
+  console.log('[qr-save] 后端返回 saved=', saved, 'warning=', warningMessage.value || '(无)')
   if (saved) {
     wxPendingCredential = null
     wxPendingCodeSaved = false
+    // 提交用的是哪个码，就把它落回表单，避免后续再点保存时又退回旧码。
+    form.code = code
   }
   else if (props.show && activeLoginTab.value === `${platform}_qr`) {
     if (platform === 'wx') {
@@ -296,17 +402,24 @@ async function loadLoginSettings() {
 // 手动提交
 async function submitManual() {
   errorMessage.value = ''
+  warningMessage.value = ''
   if (!props.editData && !form.name.trim()) {
     errorMessage.value = '请输入账号备注'
     return
   }
-  if (!form.code) {
+  // 扫码 tab 下刚扫出来的 code 优先：编辑态表单里预填的是旧 code，
+  // 用户扫完码再点保存时，要提交的是新扫出来的那个。
+  const pendingCode = activeLoginTab.value === 'wx_qr'
+    ? wxPendingCode
+    : activeLoginTab.value === 'qq_qr' ? qqPendingCode : ''
+
+  if (!pendingCode && !form.code) {
     errorMessage.value = '请输入Code'
     return
   }
   form.name = form.name.trim()
 
-  let code = form.code.trim()
+  let code = (pendingCode || form.code).trim()
   const match = code.match(/[?&]code=([^&]+)/i)
   if (match && match[1]) {
     code = decodeURIComponent(match[1])
@@ -314,10 +427,14 @@ async function submitManual() {
   }
 
   const payload: any = {
+    // 编辑态必须带 id，否则后端按「新增」处理：
+    // 结果是多出一个同名账号，而原来的账号一点没变。
+    ...(props.editData?.id ? { id: String(props.editData.id) } : {}),
     name: form.name,
     code,
     platform: props.editData ? (props.editData.platform || 'qq') : form.platform,
     loginType: 'manual',
+    ...(form.avatar ? { avatar: form.avatar } : {}),
   }
 
   await addAccount(payload, !!props.editData)
@@ -538,7 +655,9 @@ async function getQqCodeAndAdd(taskId: string, flowVersion: number) {
   qqLoading.value = true
   qqStatus.value = '正在获取小程序授权 Code...'
   try {
-    const response = await api.post(`/api/qq-login/tasks/${taskId}/code`, undefined, { timeout: 120000 } as any)
+    // 后端取码要等 NapCat 内核上下文就绪（最长 180 秒），这里必须比它更长，
+  // 否则前端先超时，用户只看到 timeout 而不是后端给出的具体原因。
+  const response = await api.post(`/api/qq-login/tasks/${taskId}/code`, undefined, { timeout: 200000 } as any)
     if (!isQqFlowActive(taskId, flowVersion))
       return
     const payload = ensureQqApiOk(response, '获取小程序授权 Code 失败')
@@ -663,8 +782,12 @@ async function startQqLogin() {
   resetQqLogin()
   const flowVersion = qqFlowVersion
   qqLoading.value = true
+  qqStatus.value = '正在准备二维码...'
   try {
-    const response = await api.post('/api/qq-login/tasks')
+    // 首次取码要登录 NapCat WebUI、清理旧会话、向 QQ 服务要码；
+    // 万一登录服务被占住，后端还要清残留账号并重启服务，可能要几十秒。
+    // 沿用全局 10 秒超时的话，用户只会看到 timeout of 10000ms exceeded。
+    const response = await api.post('/api/qq-login/tasks', undefined, { timeout: 180000 } as any)
     const payload = ensureQqApiOk(response, 'QQ 登录二维码获取失败')
     const task = payload?.data
     const taskId = String(task?.task_id || '')
@@ -697,6 +820,7 @@ function close() {
 watch(() => props.show, (newVal) => {
   if (newVal) {
     errorMessage.value = ''
+    warningMessage.value = ''
     activeLoginTab.value = 'code'
     resetWxLogin()
     void loadWxChannels()
@@ -715,6 +839,7 @@ watch(() => props.show, (newVal) => {
 })
 
 watch(activeLoginTab, (tab) => {
+  if (tab !== 'capture') void stopCapture()
   if (tab === 'wx_qr' && wechatQrLoginEnabled.value && !wxTaskId.value)
     void startWxLogin()
   else if (tab === 'wx_qr' && !wechatQrLoginEnabled.value)
@@ -767,15 +892,23 @@ onBeforeUnmount(() => {
           {{ errorMessage }}
         </div>
 
-        <NTabs v-if="loginSettingsLoaded" v-model:value="activeLoginTab" class="mb-4" type="line">
+        <!-- 已保存但需要用户再做一步 -->
+        <div v-if="warningMessage" class="mb-4 rounded-xl p-3 text-sm" style="background: rgba(245, 158, 11, 0.12); color: #b45309">
+          {{ warningMessage }}
+        </div>
+
+        <NTabs v-if="loginSettingsLoaded" v-model:value="activeLoginTab" class="login-tabs mb-4" type="line">
           <NTab name="code">
-            输入 Code 登录
+            Code 登录
           </NTab>
           <NTab v-if="wechatQrLoginEnabled" name="wx_qr">
-            微信扫码登录
+            微信扫码
           </NTab>
           <NTab v-if="qqQrLoginEnabled" name="qq_qr">
-            QQ扫码登录
+            QQ扫码
+          </NTab>
+          <NTab name="capture">
+            抓包登录
           </NTab>
         </NTabs>
 
@@ -892,6 +1025,66 @@ onBeforeUnmount(() => {
             </BaseButton>
           </div>
         </div>
+        <div v-else-if="activeLoginTab === 'capture'" class="space-y-4" role="tabpanel" aria-label="抓包登录">
+          <BaseInput
+            v-model="form.name"
+            label="账号备注（可留空）"
+            placeholder="留空时使用默认账号名"
+            class="farm-input"
+          />
+          <p class="text-sm opacity-70">
+            抓包登录当前只支持 QQ 小程序。
+          </p>
+          <details class="rounded-lg p-3 text-sm" style="background: rgba(0,0,0,0.03)">
+            <summary class="cursor-pointer">
+              使用说明
+            </summary>
+            <ol class="mt-2 ml-4 list-decimal space-y-1 opacity-80">
+              <li>先下载根证书，在手机上安装并设为信任</li>
+              <li>手机连的 WiFi 代理设为「手动」，服务器和端口填下面显示的地址</li>
+              <li>点「开始抓取」，然后在手机小程序里正常登录一次农场</li>
+              <li>抓到 Code 后会自动填进输入框，点保存即可</li>
+            </ol>
+          </details>
+          <div class="flex flex-wrap items-center gap-2">
+            <BaseButton :loading="captureLoading" @click="startCapture">
+              开始抓取
+            </BaseButton>
+            <BaseButton v-if="captureSession" variant="outline" @click="stopCapture">
+              停止
+            </BaseButton>
+            <a
+              :href="captureCertUrl"
+              target="_blank"
+              rel="noopener"
+              class="text-sm underline"
+              :style="{ color: 'var(--theme-primary, #0ea5a4)' }"
+            >下载证书</a>
+          </div>
+          <div
+            v-if="captureSession"
+            class="rounded-lg p-3 text-sm"
+            style="background: rgba(14, 165, 164, 0.08)"
+          >
+            <div>
+              代理地址：<b>{{ captureSession.host }}:{{ captureSession.port }}</b>
+            </div>
+            <div class="mt-1">
+              状态：{{ captureStatus || '等待中' }}
+            </div>
+            <div v-if="captureCode" class="mt-1 break-all">
+              已抓到 Code：{{ captureCode }}
+            </div>
+          </div>
+          <p v-if="captureError" class="text-sm text-red-500">
+            {{ captureError }}
+          </p>
+          <div v-if="captureCode" class="flex justify-end">
+            <BaseButton variant="outline" @click="useCaptureCode">
+              改用此 Code 手动确认
+            </BaseButton>
+          </div>
+        </div>
       </div>
     </NCard>
   </NModal>
@@ -904,5 +1097,32 @@ onBeforeUnmount(() => {
 
 .account-modal-content {
   max-height: calc(90vh - 100px);
+}
+
+/* 登录方式 tab 的合计宽度会超过弹窗宽度（手机上尤其明显），
+   不处理的话最后一个「抓包登录」会只露出半个字、也点不到。
+   这里让 tab 栏横向滚动，滚动条隐藏，手指左右划即可滑到抓包登录。 */
+.login-tabs :deep(.n-tabs-nav-scroll-content) {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.login-tabs :deep(.n-tabs-nav-scroll-content)::-webkit-scrollbar {
+  display: none;
+}
+
+/* Naive UI 的 tab 容器是 .n-tabs-tab-wrapper（没有 -inner 这层），
+   让它按内容自然宽度撑开，容器才会真正溢出、滚动才有效。 */
+.login-tabs :deep(.n-tabs-tab-wrapper) {
+  min-width: max-content;
+  flex-wrap: nowrap;
+}
+
+.login-tabs :deep(.n-tabs-tab) {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 </style>

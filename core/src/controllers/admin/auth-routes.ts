@@ -6,8 +6,11 @@ const { version } = require('../../../package.json');
 const { getRuntimeConfig } = require('../../config/config');
 const { getSchedulerRegistrySnapshot } = require('../../services/scheduler');
 const { createModuleLogger } = require('../../services/logger');
-const adminStore = require('../../models/admin-store');
 const { getActiveWebBuildId } = require('./web-version');
+const adminStore = require('../../models/admin-store');
+const userStore = require('../../models/user-store');
+const sessionRegistry = require('../../models/session-registry');
+const security = require('../../models/auth-security');
 
 const {
     getClientIp,
@@ -19,6 +22,16 @@ const {
 
 const adminLogger = createModuleLogger('admin');
 
+function publicLoginPayload(user: any, extra: any = {}): any {
+    return {
+        token: extra.token,
+        role: user.role,
+        user: { username: user.username },
+        expiresAt: user.expiresAt || 0,
+        mustChangePassword: user.mustChangePassword === true,
+    };
+}
+
 function mountAuthRoutes(app: Application, ctx: AdminContext): void {
     const authRequired = createAuthRequired(ctx);
 
@@ -29,10 +42,36 @@ function mountAuthRoutes(app: Application, ctx: AdminContext): void {
         }
 
         const clientIp = getClientIp(req);
-        const result = adminStore.validateAdmin(String(username), String(password), clientIp);
+        const inputName = String(username).trim();
+
+        // 超级管理员沿用原来的限流与锁定策略
+        const adminInfo = adminStore.getAdminInfo();
+        if (inputName === adminInfo.username) {
+            const result = adminStore.validateAdmin(inputName, String(password), clientIp);
+            if (result?.error) {
+                const statusCode = result.error === 'rate_limit' ? 429 : result.error === 'locked' ? 423 : 401;
+                adminLogger.warn('登录失败', { username: inputName, error: result.error, ip: clientIp });
+                return res.status(statusCode).json({
+                    ok: false,
+                    error: result.message,
+                    errorType: result.error,
+                    remainingMs: result.remainingMs,
+                });
+            }
+            const token = issueToken();
+            sessionRegistry.create(token, { userId: 'admin', username: result.username, role: 'admin' });
+            ctx.tokens.add(token);
+            adminLogger.info('超级管理员登录成功', { username: result.username, ip: clientIp });
+            return res.json({
+                ok: true,
+                data: publicLoginPayload({ username: result.username, role: 'admin', mustChangePassword: result.mustChangePassword }, { token }),
+            });
+        }
+
+        const result = userStore.validateUser(inputName, String(password), clientIp);
         if (result?.error) {
             const statusCode = result.error === 'rate_limit' ? 429 : result.error === 'locked' ? 423 : 401;
-            adminLogger.warn('登录失败', { username, error: result.error, ip: clientIp });
+            adminLogger.warn('普通用户登录失败', { username: inputName, error: result.error, ip: clientIp });
             return res.status(statusCode).json({
                 ok: false,
                 error: result.message,
@@ -42,34 +81,100 @@ function mountAuthRoutes(app: Application, ctx: AdminContext): void {
         }
 
         const token = issueToken();
+        sessionRegistry.create(token, result.user);
         ctx.tokens.add(token);
-        adminLogger.info('超级管理员登录成功', { username: result.username, ip: clientIp });
+        adminLogger.info('普通用户登录成功', { username: result.user.username, ip: clientIp });
         return res.json({
             ok: true,
-            data: {
-                token,
-                role: 'admin',
-                user: { username: result.username },
-                mustChangePassword: result.mustChangePassword === true,
-            },
+            data: publicLoginPayload({
+                username: result.user.username,
+                role: result.user.role,
+                expiresAt: result.user.expiresAt,
+                mustChangePassword: result.user.mustChangePassword,
+            }, { token }),
         });
+    });
+
+    // 卡密注册：卡密即开通时长，注册后立即可登录
+    app.post('/api/register', (req: Request, res: Response) => {
+        const { username, password } = req.body || {};
+        const clientIp = getClientIp(req);
+        try {
+            if (!username || !password) {
+                return res.status(400).json({ ok: false, error: '请填写用户名和密码' });
+            }
+            security.loadLoginAttempts();
+            const limit = security.checkRateLimit(clientIp);
+            if (!limit.allowed) {
+                return res.status(429).json({ ok: false, error: '操作过于频繁，请稍后再试', errorType: 'rate_limit', remainingMs: limit.remainingMs });
+            }
+
+            const usernameError = userStore.validateUsername(String(username));
+            if (usernameError) return res.status(400).json({ ok: false, error: usernameError });
+
+            const strength = security.validatePasswordStrength(String(password));
+            if (!strength.valid) return res.status(400).json({ ok: false, error: strength.errors.join('；') });
+
+            // 开放注册：不再校验卡密。新账号默认长期有效（expiresAt=0 表示不限期），
+            // 需要限制时长时由管理员在「用户管理」里设置到期时间。
+            const created = userStore.createUser({
+                username: String(username).trim(),
+                password: String(password),
+                expiresAt: 0,
+            });
+            if (!created.ok) {
+                return res.status(400).json({ ok: false, error: created.error || '注册失败' });
+            }
+
+            const token = issueToken();
+            const user = created.user!;
+            sessionRegistry.create(token, { userId: user.id, username: user.username, role: 'user', expiresAt: user.expiresAt });
+            ctx.tokens.add(token);
+            adminLogger.info('新用户注册成功', { username: user.username, ip: clientIp });
+
+            return res.json({
+                ok: true,
+                data: publicLoginPayload({ username: user.username, role: 'user', expiresAt: user.expiresAt }, { token }),
+            });
+        } catch (e: any) {
+            return handleApiError(res, e);
+        }
+    });
+
+    app.post('/api/logout', authRequired, (req: Request, res: Response) => {
+        const token = (req as any).adminToken;
+        if (token) {
+            sessionRegistry.remove(token);
+            ctx.tokens.delete(token);
+        }
+        if (ctx.io && token) {
+            for (const socket of ctx.io.sockets.sockets.values()) {
+                if (String((socket.data as any).adminToken || '') === String(token)) socket.disconnect(true);
+            }
+        }
+        res.json({ ok: true });
     });
 
     app.post('/api/user/change-password', authRequired, (req: Request, res: Response) => {
         const { oldPassword, newPassword } = req.body || {};
+        const user = (req as any).user;
         if (!oldPassword || !newPassword) {
             return res.status(400).json({ ok: false, error: '请提供原密码和新密码' });
         }
-        const result = adminStore.changePassword(String(oldPassword), String(newPassword));
-        if (result.ok) {
-            ctx.tokens.clear();
-            ctx.io?.disconnectSockets(true);
+        if (!user || user.role !== 'admin') {
+            const result = userStore.changePassword(String(user.userId), String(oldPassword), String(newPassword));
+            return res.json(result);
         }
+        const result = adminStore.changePassword(String(oldPassword), String(newPassword));
+        if (result.ok) ctx.tokens.clear();
         return res.json(result);
     });
 
     app.use('/api', (req: Request, res: Response, next: any) => {
-        if (req.path === '/login' || req.path === '/game-version') return next();
+        // 抓包登录的根证书必须能被手机浏览器直接下载（装到手机才能解密），
+        // 证书本身是公开信息、不含任何账号数据，所以单独放行这一条。
+        if (req.path === '/capture-login/cert') return next();
+        if (req.path === '/login' || req.path === '/register' || req.path === '/game-version') return next();
         return authRequired(req, res, next);
     });
 
@@ -85,6 +190,24 @@ function mountAuthRoutes(app: Application, ctx: AdminContext): void {
 
     app.get('/api/auth/validate', (_req: Request, res: Response) => {
         res.json({ ok: true, data: { valid: true } });
+    });
+
+    app.get('/api/user/me', (req: Request, res: Response) => {
+        const user = (req as any).user;
+        if (!user || user.role !== 'admin') {
+            const record = user ? userStore.findById(user.userId) : null;
+            return res.json({
+                ok: true,
+                data: {
+                    username: user?.username || '',
+                    role: 'user',
+                    expiresAt: user?.expiresAt || 0,
+                    remainingDays: record ? userStore.toPublic(record).remainingDays : 0,
+                    mustChangePassword: false,
+                },
+            });
+        }
+        res.json({ ok: true, data: adminStore.getAdminInfo() });
     });
 
     app.get('/api/scheduler', async (req: Request, res: Response) => {
@@ -105,21 +228,6 @@ function mountAuthRoutes(app: Application, ctx: AdminContext): void {
         } catch (e: any) {
             return handleApiError(res, e);
         }
-    });
-
-    app.post('/api/logout', (req: Request, res: Response) => {
-        const token = (req as any).adminToken;
-        if (token) ctx.tokens.delete(token);
-        if (ctx.io && token) {
-            for (const socket of ctx.io.sockets.sockets.values()) {
-                if (String((socket.data as any).adminToken || '') === String(token)) socket.disconnect(true);
-            }
-        }
-        res.json({ ok: true });
-    });
-
-    app.get('/api/user/me', (_req: Request, res: Response) => {
-        res.json({ ok: true, data: adminStore.getAdminInfo() });
     });
 }
 

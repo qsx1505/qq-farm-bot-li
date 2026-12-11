@@ -108,7 +108,9 @@ function mountWxLoginRoutes(app: Application, ctx: AdminContext): void {
                 wxLoginGuid: String(task.session.providerData?.guid || ''),
             };
             const body: any = (req.body && typeof req.body === 'object') ? req.body : {};
-            const accountId = String(body.account_id || body.accountId || '').trim();
+            const { resolveAccId } = require('./middleware');
+            // 普通用户只能把扫码凭据写回自己的账号
+            const accountId = resolveAccId(ctx, String(body.account_id || body.accountId || '').trim());
             // 只要拿到长效凭证就写回：部分环境不回传 refreshtoken，
             // 但 loginBuffer 仍可直接换 Code，不能因为缺 refreshtoken 就丢掉整套凭据。
             let credentialSaveError = '';
