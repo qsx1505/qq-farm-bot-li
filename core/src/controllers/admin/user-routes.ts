@@ -68,6 +68,29 @@ function mountUserRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
+    // 卡密查询（登录即可）：兑换前确认可用性与卡内天数/额度
+    app.post('/api/cards/query', authRequired, (req: Request, res: Response) => {
+        try {
+            const result = cardStore.queryCard(String(req.body?.code || ''));
+            if (!result.ok) {
+                return res.json({ ok: true, data: { status: 'not_found', days: 0, quota: 0 } });
+            }
+            const card = result.card!;
+            res.json({
+                ok: true,
+                data: {
+                    status: result.status,
+                    days: card.days,
+                    quota: card.quota,
+                    usedAt: card.usedAt || 0,
+                    disabled: card.disabled,
+                },
+            });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
     // ===== 卡密兑换 =====
     // 管理员代某用户兑换（续费 / 购买额度）
     app.post('/api/users/:id/redeem', authRequired, requireAdmin, (req: Request, res: Response) => {

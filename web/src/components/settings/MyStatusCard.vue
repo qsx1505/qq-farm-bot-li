@@ -32,6 +32,48 @@ const expiryText = computed(() => {
   return `${d.toLocaleString('zh-CN', { hour12: false })}（剩 ${remainingDays.value} 天）`
 })
 
+const queryResult = ref<{ kind: 'ok' | 'bad'; text: string } | null>(null)
+
+async function queryCard() {
+  const value = code.value.trim()
+  if (!value) {
+    toast.warning('请输入卡密')
+    return
+  }
+  redeeming.value = true
+  try {
+    const { data } = await api.post('/api/cards/query', { code: value })
+    if (!data.ok) {
+      queryResult.value = { kind: 'bad', text: '查询失败，请稍后再试' }
+      return
+    }
+    const d = data.data || {}
+    const content: string[] = []
+    if (Number(d.days) > 0) content.push(`${d.days} 天`)
+    if (Number(d.quota) > 0) content.push(`额度 +${d.quota}`)
+    const contentText = content.join(' · ') || '无附加内容'
+    if (d.status === 'unused') {
+      queryResult.value = { kind: 'ok', text: `可用：${contentText}` }
+    }
+    else if (d.status === 'used') {
+      const at = d.usedAt ? new Date(Number(d.usedAt)).toLocaleString('zh-CN', { hour12: false }) : '未知时间'
+      queryResult.value = { kind: 'bad', text: `不可用：已被使用（${at}）· 卡内含 ${contentText}` }
+    }
+    else if (d.status === 'disabled') {
+      queryResult.value = { kind: 'bad', text: `不可用：已作废 · 卡内含 ${contentText}` }
+    }
+    else {
+      queryResult.value = { kind: 'bad', text: '不可用：卡密不存在' }
+    }
+  }
+  catch (e: any) {
+    queryResult.value = { kind: 'bad', text: '查询失败，请稍后再试' }
+  }
+  finally {
+    redeeming.value = false
+  }
+}
+
 async function redeem() {
   const value = code.value.trim()
   if (!value) {
@@ -44,6 +86,7 @@ async function redeem() {
     if (data.ok) {
       toast.success(data.message || '兑换成功')
       code.value = ''
+      queryResult.value = null
       await userStore.fetchUserInfo()
     }
     else {
@@ -77,10 +120,20 @@ async function redeem() {
         class="status-card__input"
         @keyup.enter="redeem"
       />
+      <NButton size="small" :loading="redeeming" @click="queryCard">
+        查询
+      </NButton>
       <NButton size="small" type="primary" :loading="redeeming" @click="redeem">
         兑换
       </NButton>
       <span class="status-card__hint">卡密由管理员在「用户管理」中生成</span>
+    </div>
+    <div
+      v-if="queryResult"
+      class="status-card__query"
+      :class="queryResult.kind === 'ok' ? 'is-ok' : 'is-bad'"
+    >
+      {{ queryResult.text }}
     </div>
   </div>
 </template>
@@ -128,5 +181,21 @@ async function redeem() {
 .status-card__hint {
   font-size: 12px;
   opacity: .6;
+}
+
+.status-card__query {
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+
+.status-card__query.is-ok {
+  color: #1a7f37;
+  background: rgba(26, 127, 55, .1);
+}
+
+.status-card__query.is-bad {
+  color: #b42318;
+  background: rgba(180, 35, 24, .1);
 }
 </style>

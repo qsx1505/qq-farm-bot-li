@@ -145,6 +145,15 @@ function markUsedBy(code: string, userId: string): void {
     }
 }
 
+/** 只读查询：返回卡密状态与内容，不改变任何状态（兑换前先查可用性）。 */
+function queryCard(code: string): { ok: boolean; status: string; card?: CardRecord } {
+    const normalized = String(code || '').trim().toUpperCase();
+    if (!normalized) return { ok: false, status: 'not_found' };
+    const card = load().cards.find(c => c.code.toUpperCase() === normalized);
+    if (!card) return { ok: false, status: 'not_found' };
+    return { ok: true, status: cardStatus(card), card };
+}
+
 /** 删除卡密记录（任何状态均可删，用于清理）。 */
 function deleteCard(code: string): { ok: boolean; error?: string } {
     const normalized = String(code || '').trim().toUpperCase();
@@ -175,4 +184,5 @@ module.exports = {
     markUsedBy,
     disableCard,
     deleteCard,
+    queryCard,
 };
