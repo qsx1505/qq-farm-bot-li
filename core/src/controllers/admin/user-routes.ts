@@ -24,8 +24,13 @@ function mountUserRoutes(app: Application, ctx: AdminContext): void {
         if (!user) return { ok: false, error: '用户不存在' };
         const result = cardStore.redeem(rawCode);
         if (!result.ok) return { ok: false, error: result.error };
-        const card = result.card!;
-        if (card.days > 0) userStore.setExpires(userId, { addDays: card.days });
+        const card = result.card as any;
+        const addMs = (Number(card.days) || 0) * 24 * 60 * 60 * 1000 + (Number(card.hours) || 0) * 60 * 60 * 1000;
+        // 永久有效（expiresAt=0）的用户不因兑时间卡降级为有限期
+        if (addMs > 0 && Number(user.expiresAt) !== 0) {
+            const base = Math.max(Date.now(), Number(user.expiresAt) || 0);
+            userStore.setExpires(userId, { expiresAt: base + addMs });
+        }
         if (card.quota > 0) userStore.addQuota(userId, card.quota);
         cardStore.markUsedBy(card.code, userId);
         return { ok: true, card };
@@ -81,6 +86,7 @@ function mountUserRoutes(app: Application, ctx: AdminContext): void {
                 data: {
                     status: result.status,
                     days: card.days,
+                    hours: card.hours || 0,
                     quota: card.quota,
                     usedAt: card.usedAt || 0,
                     disabled: card.disabled,
