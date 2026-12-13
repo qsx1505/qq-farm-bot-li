@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useResizeObserver } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, provide, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import MobileBottomNav from '@/components/MobileBottomNav.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -9,6 +9,44 @@ import Sidebar from '@/components/Sidebar.vue'
 import { SPACE_TRANSITION_STYLE, spaceTransition } from '@/components/space-transition'
 import SpaceTransition from '@/components/SpaceTransition.vue'
 import { useAppStore } from '@/stores/app'
+
+// ===== 菜单 chunk 空闲预取 =====
+// 菜单路由全部是懒加载，首次点击要等 chunk 下载（36~148KB）+ 组件挂载。
+// 进入面板后在空闲时间逐个预热，点击菜单时直接用缓存，只剩挂载与数据请求。
+const MENU_CHUNK_LOADERS: Array<() => Promise<unknown>> = [
+  () => import('@/views/Personal.vue'),
+  () => import('@/views/Illustrated.vue'),
+  () => import('@/views/ActivityCenter.vue'),
+  () => import('@/views/Friends.vue'),
+  () => import('@/views/Analytics.vue'),
+  () => import('@/views/SolarCalendar.vue'),
+  () => import('@/views/GameMall.vue'),
+  () => import('@/views/Settings.vue'),
+  () => import('@/views/RanchOverview.vue'),
+  () => import('@/views/Ranch.vue'),
+  () => import('@/views/RanchStrategy.vue'),
+]
+
+function prefetchMenuChunks(): void {
+  let index = 0
+  const next = (): void => {
+    if (index >= MENU_CHUNK_LOADERS.length)
+      return
+    const load = MENU_CHUNK_LOADERS[index++]
+    const run = (): void => {
+      Promise.resolve()
+        .then(() => load())
+        .catch(() => {})
+        .finally(() => setTimeout(next, 200))
+    }
+    const w = window as any
+    if (typeof w.requestIdleCallback === 'function')
+      w.requestIdleCallback(() => run(), { timeout: 5000 })
+    else
+      setTimeout(run, 500)
+  }
+  next()
+}
 
 const appStore = useAppStore()
 const route = useRoute()
@@ -40,6 +78,11 @@ watch(() => route.fullPath, async () => {
   measureScrollbar()
 }, { immediate: true })
 useResizeObserver(scrollEl, measureScrollbar)
+
+onMounted(() => {
+  // 等首屏稳定后再预取，避免与首屏资源抢带宽
+  setTimeout(prefetchMenuChunks, 1500)
+})
 </script>
 
 <template>
