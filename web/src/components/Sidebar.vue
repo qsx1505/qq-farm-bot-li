@@ -1028,6 +1028,8 @@ async function copyToken() {
 }
 
 .sidebar-dropdown {
+  /* 兜底限宽：left-0 right-0 依赖父容器宽度，异常时会撑满整屏 */
+  max-width: 280px;
   border: 1px solid var(--ui-border);
   border-radius: 12px;
   color: var(--ui-ink);
