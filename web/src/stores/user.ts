@@ -5,7 +5,7 @@ import api, { getApiErrorMessage } from '@/api'
 
 export interface AdminInfo {
   username: string
-  role: 'admin'
+  role: 'admin' | 'user'
   avatar?: string
   mustChangePassword?: boolean
 }
@@ -17,7 +17,7 @@ export interface LoginResult {
   remainingMs?: number
   data?: {
     token: string
-    role: 'admin'
+    role: 'admin' | 'user'
     user: { username: string }
     mustChangePassword?: boolean
   }
@@ -37,7 +37,8 @@ export const useUserStore = defineStore('user', () => {
         token.value = res.data.data.token
         userInfo.value = {
           username: res.data.data.user.username,
-          role: 'admin',
+          // 后端返回真实角色：写死 admin 会让普通用户看到「用户管理/卡密」入口
+          role: res.data.data.role === 'admin' ? 'admin' : 'user',
           mustChangePassword: res.data.data.mustChangePassword,
         }
       }
