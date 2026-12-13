@@ -47,22 +47,6 @@ const showUserDropdown = ref(false)
 // 用户下拉里的额度与到期时间：超管显示「无限 / 无」，普通用户显示实际值
 const sideUserInfo = computed(() => (userStore.userInfo || {}) as Record<string, any>)
 const sideIsAdmin = computed(() => sideUserInfo.value.role === 'admin')
-const sideQuotaText = computed(() => {
-  if (sideIsAdmin.value)
-    return '无限'
-  const q = Number(sideUserInfo.value.quota)
-  const limit = Number.isFinite(q) && q > 0 ? Math.round(q) : 2
-  return `${accounts.value.length} / ${limit}`
-})
-const sideExpiryText = computed(() => {
-  if (sideIsAdmin.value)
-    return '无'
-  const ts = Number(sideUserInfo.value.expiresAt) || 0
-  if (!ts)
-    return '永久'
-  const days = Number(sideUserInfo.value.remainingDays) || 0
-  return `${new Date(ts).toLocaleString('zh-CN', { hour12: false })}（剩 ${days} 天）`
-})
 const showTokenDropdown = ref(false)
 const showAccountModal = ref(false)
 const showRemarkModal = ref(false)
@@ -529,9 +513,6 @@ async function copyToken() {
             <div class="text-xs text-gray-500 dark:text-gray-400">
               {{ sideIsAdmin ? '超级管理员' : '普通用户' }}
             </div>
-              <div class="mt-1 space-y-0.5 text-xs text-gray-500 dark:text-gray-400">
-                <div>额度：{{ sideQuotaText }}</div>
-                <div>到期：{{ sideExpiryText }}</div>
               </div>
           </div>
           <div class="py-1">
