@@ -61,9 +61,6 @@ const pwdBusy = ref(false)
 const expRowId = ref('')
 const expDays = ref('')
 const expBusy = ref(false)
-const redeemRowId = ref('')
-const redeemCode = ref('')
-const redeemBusy = ref(false)
 
 // 删除确认
 const delTarget = ref<ManagedUser | null>(null)
@@ -305,33 +302,60 @@ async function submitExpires() {
   }
 }
 
-async function submitRedeem() {
-  const user = redeemRowId.value ? users.value.find(u => u.id === redeemRowId.value) : null
+// ===== 编辑用户 =====
+const editOpen = ref(false)
+const editBusy = ref(false)
+const editTarget = ref<ManagedUser | null>(null)
+const editForm = ref({ role: 'user', expiresAt: '' })
+
+function toLocalInput(ts: number): string {
+  if (!ts)
+    return ''
+  const d = new Date(ts)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function openEdit(user: ManagedUser) {
+  editTarget.value = user
+  editForm.value = {
+    role: user.role === 'admin' ? 'admin' : 'user',
+    expiresAt: toLocalInput(Number(user.expiresAt) || 0),
+  }
+  editOpen.value = true
+}
+
+async function saveEdit() {
+  const user = editTarget.value
   if (!user)
     return
-  const value = redeemCode.value.trim()
-  if (!value) {
-    toast.warning('请输入卡密')
-    return
-  }
-  redeemBusy.value = true
+  editBusy.value = true
   try {
-    const { data } = await api.post(`/api/users/${user.id}/redeem`, { code: value })
-    if (data.ok) {
-      toast.success(data.message || '兑换成功')
-      redeemRowId.value = ''
-      redeemCode.value = ''
-      await Promise.all([load(), loadCards()])
+    if (editForm.value.role !== user.role) {
+      const r = await api.post(`/api/users/${user.id}/role`, { role: editForm.value.role })
+      if (!r.data.ok) {
+        toast.error(getApiErrorMessage(r.data, '角色更新失败'))
+        return
+      }
     }
-    else {
-      toast.error(getApiErrorMessage(data, '兑换失败'))
+    const raw = editForm.value.expiresAt.trim()
+    const nextTs = raw ? new Date(raw).getTime() : 0
+    if (Number.isFinite(nextTs) && nextTs !== (Number(user.expiresAt) || 0)) {
+      const r = await api.post(`/api/users/${user.id}/expires`, { expiresAt: nextTs })
+      if (!r.data.ok) {
+        toast.error(getApiErrorMessage(r.data, '到期更新失败'))
+        return
+      }
     }
+    toast.success('用户信息已更新')
+    editOpen.value = false
+    await load()
   }
   catch (e: any) {
-    toast.error(getApiErrorMessage(e, '兑换失败'))
+    toast.error(getApiErrorMessage(e, '保存失败'))
   }
   finally {
-    redeemBusy.value = false
+    editBusy.value = false
   }
 }
 
@@ -519,9 +543,9 @@ onMounted(() => {
                 size="tiny"
                 quaternary
                 type="primary"
-                @click="redeemRowId = redeemRowId === user.id ? '' : user.id; redeemCode = ''"
+                @click="openEdit(user)"
               >
-                兑卡
+                编辑
               </NButton>
               <NButton
                 size="tiny"
@@ -556,25 +580,6 @@ onMounted(() => {
           </tr>
         </tbody>
       </table>
-    </div>
-
-    <!-- 行内：兑换卡密（续费 / 加额度） -->
-    <div v-if="redeemRowId" class="users-panel__inline">
-      <span>给「{{ users.find(u => u.id === redeemRowId)?.username }}」兑换卡密：</span>
-      <NInput
-        v-model:value="redeemCode"
-        size="small"
-        placeholder="XXXX-XXXX-XXXX-XXXX"
-        class="users-panel__field"
-        @keyup.enter="submitRedeem"
-      />
-      <NButton size="small" type="primary" :loading="redeemBusy" @click="submitRedeem">
-        兑换
-      </NButton>
-      <NButton size="small" quaternary @click="redeemRowId = ''">
-        取消
-      </NButton>
-      <span class="users-panel__hint">天数加到期时间，额度加登录额度上限</span>
     </div>
 
     <!-- 行内：重置密码 -->
@@ -741,6 +746,45 @@ onMounted(() => {
         </table>
       </div>
     </div>
+
+    <!-- 编辑用户弹窗 -->
+    <NModal
+      v-model:show="editOpen"
+      preset="card"
+      title="编辑用户"
+      :style="{ width: '380px' }"
+      :bordered="false"
+      :mask-closable="!editBusy"
+      :close-on-esc="!editBusy"
+    >
+      <div class="users-panel__modal-form">
+        <div class="users-panel__modal-row">
+          <label>用户名</label>
+          <NInput :value="editTarget?.username || ''" disabled />
+        </div>
+        <div class="users-panel__modal-row">
+          <label>角色</label>
+          <NSelect v-model:value="editForm.role" :options="roleOptions" />
+        </div>
+        <div class="users-panel__modal-row">
+          <label>到期时间</label>
+          <NInput v-model:value="editForm.expiresAt" type="datetime-local" />
+        </div>
+        <p class="users-panel__modal-tip">
+          到期时间留空表示永久有效；改密与启停请用列表上的独立按钮
+        </p>
+      </div>
+      <template #footer>
+        <div class="users-panel__modal-footer">
+          <NButton :disabled="editBusy" @click="editOpen = false">
+            取消
+          </NButton>
+          <NButton type="primary" :loading="editBusy" @click="saveEdit">
+            保存
+          </NButton>
+        </div>
+      </template>
+    </NModal>
 
     <!-- 删除确认 -->
     <ConfirmModal

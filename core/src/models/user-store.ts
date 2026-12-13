@@ -257,6 +257,16 @@ function setExpires(userId: string, payload: any): { ok: boolean; error?: string
     return { ok: true, user: toPublic(user) };
 }
 
+/** 修改用户角色（user / admin）。 */
+function setRole(userId: string, role: string): { ok: boolean; error?: string; user?: PublicUser } {
+    const user = findById(userId);
+    if (!user) return { ok: false, error: '用户不存在' };
+    if (role !== 'admin' && role !== 'user') return { ok: false, error: '角色无效' };
+    user.role = role;
+    save();
+    return { ok: true, user: toPublic(user) };
+}
+
 /** 购买额度：给用户增加登录额度上限。 */
 function addQuota(userId: string, amount: number): { ok: boolean; error?: string; user?: PublicUser } {
     const user = findById(userId);
@@ -299,6 +309,7 @@ module.exports = {
     setEnabled,
     setExpires,
     addQuota,
+    setRole,
     deleteUser,
     randomPassword,
     toPublic,

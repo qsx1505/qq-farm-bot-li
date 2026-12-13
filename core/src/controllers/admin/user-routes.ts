@@ -91,6 +91,15 @@ function mountUserRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
+    app.post('/api/users/:id/role', authRequired, requireAdmin, (req: Request, res: Response) => {
+        try {
+            const result = userStore.setRole(String(req.params.id || ''), String(req.body?.role || ''));
+            res.json(result.ok ? { ok: true, message: '角色已更新' } : result);
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
     // ===== 卡密兑换 =====
     // 管理员代某用户兑换（续费 / 购买额度）
     app.post('/api/users/:id/redeem', authRequired, requireAdmin, (req: Request, res: Response) => {
