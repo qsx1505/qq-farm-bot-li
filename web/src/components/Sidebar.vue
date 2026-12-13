@@ -513,7 +513,6 @@ async function copyToken() {
             <div class="text-xs text-gray-500 dark:text-gray-400">
               {{ sideIsAdmin ? '超级管理员' : '普通用户' }}
             </div>
-              </div>
           </div>
           <div class="py-1">
             <NButton
