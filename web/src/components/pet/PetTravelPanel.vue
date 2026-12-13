@@ -50,11 +50,12 @@ async function refresh() {
 
 refresh()
 
-watch(currentAccountId, () => {
+watch(currentAccountId, (nextId) => {
   companion.value = null
   activeTab.value = 'trip'
-  void refresh()
-})
+  // 切换账号时同步清空上一账号的页面快照，再为新账号发起全量初始化。
+  void travelStore.load(String(nextId || ''), true)
+}, { flush: 'sync' })
 
 function place(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
   travelStore.place(accountId(), input).then(() => {
@@ -109,6 +110,37 @@ function loadCardHolders(cardId: string) {
   if (!cardId)
     return
   travelStore.loadCardHolders(accountId(), cardId)
+}
+/** 明信片社交：求卡 / 赠送 / 收取赠卡 / 同意求卡 / 谢绝求卡 / 标为已读 */
+function requestCard(uid: string, cardId: string) {
+  if (!uid || !cardId)
+    return
+  travelStore.requestCard(accountId(), uid, cardId)
+}
+function giftCard(uid: string, cardId: string) {
+  if (!uid || !cardId)
+    return
+  travelStore.giftCard(accountId(), uid, cardId)
+}
+function claimCardGift(message: string) {
+  if (!message)
+    return
+  travelStore.claimCardGift(accountId(), message)
+}
+function agreeCardRequest(message: string) {
+  if (!message)
+    return
+  travelStore.agreeCardRequest(accountId(), message)
+}
+function declineCardRequest(message: string) {
+  if (!message)
+    return
+  travelStore.declineCardRequest(accountId(), message)
+}
+function markCardsRead(ids: string[]) {
+  if (!ids?.length)
+    return
+  travelStore.markCardsRead(accountId(), ids)
 }
 function joinPartner(partner: { uid: string, inviteCode: string, nickname: string }) {
   companion.value = partner
@@ -190,6 +222,12 @@ function claimInitial() {
         :pending="pendingMap"
         @unlock-card="unlockCard"
         @load-holders="loadCardHolders"
+        @request-card="requestCard"
+        @gift-card="giftCard"
+        @claim-gift="claimCardGift"
+        @agree-request="agreeCardRequest"
+        @decline-request="declineCardRequest"
+        @mark-read="markCardsRead"
       />
     </div>
   </div>
