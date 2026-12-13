@@ -193,6 +193,12 @@ onMounted(fetchGameVersion)
         <RouterLink to="/register" class="register-link">
           立即注册
         </RouterLink>
+        <template v-if="true">
+          <span class="register-sep"> · </span>
+          <RouterLink to="/forgot-password" class="register-link">
+            忘记密码
+          </RouterLink>
+        </template>
       </div>
 
       <footer class="card-footer">

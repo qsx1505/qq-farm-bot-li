@@ -135,6 +135,50 @@ function mountAuthRoutes(app, ctx) {
             return handleApiError(res, e);
         }
     });
+    // 找回密码：必须持有「时间卡密」——该用户名下用过（注册或续费）、且含有效天数的卡。
+    app.post('/api/forgot-password', (req, res) => {
+        const { username, cardCode, newPassword } = req.body || {};
+        const clientIp = getClientIp(req);
+        const cardStore = require('../../models/card-store');
+        try {
+            if (!username || !cardCode || !newPassword) {
+                return res.status(400).json({ ok: false, error: '请填写用户名、时间卡密和新密码' });
+            }
+            security.loadLoginAttempts();
+            const limit = security.checkRateLimit(clientIp);
+            if (!limit.allowed) {
+                return res.status(429).json({ ok: false, error: '操作过于频繁，请稍后再试', errorType: 'rate_limit', remainingMs: limit.remainingMs });
+            }
+            const strength = security.validatePasswordStrength(String(newPassword));
+            if (!strength.valid)
+                return res.status(400).json({ ok: false, error: strength.errors.join('；') });
+            const user = userStore.findByUsername(String(username).trim());
+            if (!user)
+                return res.status(400).json({ ok: false, error: '用户不存在' });
+            const queried = cardStore.queryCard(String(cardCode));
+            if (!queried.ok || !queried.card) {
+                return res.status(400).json({ ok: false, error: '卡密不存在' });
+            }
+            const card = queried.card;
+            if (!(Number(card.days) > 0)) {
+                return res.status(400).json({ ok: false, error: '仅支持时间卡密（卡内需含有效天数），额度卡不能用于找回密码' });
+            }
+            if (String(card.usedBy || '') !== String(user.id)) {
+                return res.status(400).json({ ok: false, error: '卡密与该用户不匹配：只能使用该用户名下用过的注册卡或续费卡' });
+            }
+            const result = userStore.setPassword(String(user.id), String(newPassword));
+            if (!result.ok) {
+                return res.status(400).json({ ok: false, error: result.error || '重置失败' });
+            }
+            // 改密后踢掉该用户已有会话，强制用新密码重新登录
+            sessionRegistry.removeByUser(String(user.id));
+            adminLogger.info('卡密找回密码成功', { username: user.username, ip: clientIp });
+            return res.json({ ok: true, message: '密码已重置，请用新密码登录' });
+        }
+        catch (e) {
+            return handleApiError(res, e);
+        }
+    });
     app.post('/api/logout', authRequired, (req, res) => {
         const token = req.adminToken;
         if (token) {
