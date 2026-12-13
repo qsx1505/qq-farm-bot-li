@@ -529,6 +529,10 @@ async function copyToken() {
             <div class="text-xs text-gray-500 dark:text-gray-400">
               超级管理员
             </div>
+              <div class="mt-1 space-y-0.5 text-xs text-gray-500 dark:text-gray-400">
+                <div>额度：{{ sideQuotaText }}</div>
+                <div>到期：{{ sideExpiryText }}</div>
+              </div>
           </div>
           <div class="py-1">
             <NButton
