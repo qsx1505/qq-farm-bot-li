@@ -43,3 +43,17 @@ window.onerror = (message, _source, _lineno, _colno, error) => {
 }
 
 app.mount('#app')
+
+// 登录态用户首屏必然进入主面板：提前把 Dashboard 懒加载 chunk 拉下来，
+// 进路由时直接用缓存，省掉一次串行的 chunk 网络等待（未登录不预载）。
+try {
+  const hasToken = typeof localStorage !== 'undefined' && !!localStorage.getItem('admin_token')
+  if (hasToken) {
+    void import('@/views/Dashboard.vue').catch(() => {
+      // 预载失败不影响正常路由加载
+    })
+  }
+}
+catch {
+  // 忽略
+}
