@@ -69,7 +69,10 @@ const queryTab = String(route.query.tab || '')
 const storedInitialTab = settingsTabKeys.includes(queryTab as SettingsTab)
   ? queryTab as SettingsTab
   : storedTab === 'user' ? 'system' : (storedTab as SettingsTab) || 'account'
-const initialTab = inRanch.value && !ranchTabKeys.includes(storedInitialTab) ? 'account' : storedInitialTab
+// 普通用户打开设置默认落在「账号管理」（用户管理仅超管可见，避免落到无效 tab）
+const initialTab = (inRanch.value && !ranchTabKeys.includes(storedInitialTab)) || (!queryTab && userStore.userInfo?.role !== 'admin')
+  ? 'account'
+  : storedInitialTab
 const activeTab = ref<SettingsTab>(initialTab)
 
 watch(activeTab, (newTab) => {
