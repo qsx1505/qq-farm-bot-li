@@ -75,6 +75,7 @@ const genOpen = ref(false)
 const genBusy = ref(false)
 const genForm = ref({ count: '10', days: '30', quota: '0' })
 const disableBusy = ref('')
+const removeBusy = ref('')
 
 async function load() {
   loading.value = true
@@ -164,6 +165,26 @@ async function disableCard(code: string) {
   }
   finally {
     disableBusy.value = ''
+  }
+}
+
+async function removeCard(code: string) {
+  removeBusy.value = code
+  try {
+    const { data } = await api.delete(`/api/cards/${encodeURIComponent(code)}`)
+    if (data.ok) {
+      toast.success('卡密已删除')
+      await loadCards()
+    }
+    else {
+      toast.error(getApiErrorMessage(data, '删除失败'))
+    }
+  }
+  catch (e: any) {
+    toast.error(getApiErrorMessage(e, '删除失败'))
+  }
+  finally {
+    removeBusy.value = ''
   }
 }
 
@@ -657,6 +678,14 @@ onMounted(() => {
                     </NButton>
                   </template>
                   确认作废卡密 {{ card.code }}？
+                </NPopconfirm>
+                <NPopconfirm @positive-click="removeCard(card.code)">
+                  <template #trigger>
+                    <NButton size="tiny" quaternary type="error" :loading="removeBusy === card.code">
+                      删除
+                    </NButton>
+                  </template>
+                  确认删除卡密 {{ card.code }}？记录将被永久移除。
                 </NPopconfirm>
               </td>
             </tr>

@@ -145,6 +145,17 @@ function markUsedBy(code: string, userId: string): void {
     }
 }
 
+/** 删除卡密记录（任何状态均可删，用于清理）。 */
+function deleteCard(code: string): { ok: boolean; error?: string } {
+    const normalized = String(code || '').trim().toUpperCase();
+    const data = load();
+    const index = data.cards.findIndex(c => c.code.toUpperCase() === normalized);
+    if (index < 0) return { ok: false, error: '卡密不存在' };
+    data.cards.splice(index, 1);
+    save(data);
+    return { ok: true };
+}
+
 function disableCard(code: string): { ok: boolean; error?: string } {
     const normalized = String(code || '').trim().toUpperCase();
     const data = load();
@@ -163,4 +174,5 @@ module.exports = {
     rollback,
     markUsedBy,
     disableCard,
+    deleteCard,
 };

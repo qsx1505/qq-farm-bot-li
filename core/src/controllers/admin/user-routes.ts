@@ -59,6 +59,15 @@ function mountUserRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
+    app.delete('/api/cards/:code', authRequired, requireAdmin, (req: Request, res: Response) => {
+        try {
+            const result = cardStore.deleteCard(String(req.params.code || ''));
+            res.json(result.ok ? { ok: true, message: '卡密已删除' } : result);
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
     // ===== 卡密兑换 =====
     // 管理员代某用户兑换（续费 / 购买额度）
     app.post('/api/users/:id/redeem', authRequired, requireAdmin, (req: Request, res: Response) => {
