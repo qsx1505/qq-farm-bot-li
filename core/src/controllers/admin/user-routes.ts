@@ -108,7 +108,10 @@ function mountUserRoutes(app: Application, ctx: AdminContext): void {
             if (!result.ok) return res.json({ ok: false, error: result.error });
             const card = result.card;
             const parts: string[] = [];
-            if (card.days > 0) parts.push(`有效期 +${card.days} 天`);
+            const timeParts: string[] = [];
+            if (card.days > 0) timeParts.push(`${card.days} 天`);
+            if (card.hours > 0) timeParts.push(`${card.hours} 小时`);
+            if (timeParts.length) parts.push(`有效期 +${timeParts.join('')}`);
             if (card.quota > 0) parts.push(`登录额度 +${card.quota}`);
             res.json({ ok: true, data: { card }, message: `兑换成功：${parts.join('，') || '已核销'}` });
         } catch (e: any) {
@@ -125,7 +128,10 @@ function mountUserRoutes(app: Application, ctx: AdminContext): void {
             if (!result.ok) return res.json({ ok: false, error: result.error });
             const card = result.card;
             const parts: string[] = [];
-            if (card.days > 0) parts.push(`有效期 +${card.days} 天`);
+            const timeParts: string[] = [];
+            if (card.days > 0) timeParts.push(`${card.days} 天`);
+            if (card.hours > 0) timeParts.push(`${card.hours} 小时`);
+            if (timeParts.length) parts.push(`有效期 +${timeParts.join('')}`);
             if (card.quota > 0) parts.push(`登录额度 +${card.quota}`);
             res.json({ ok: true, data: { card }, message: `兑换成功：${parts.join('，') || '已核销'}` });
         } catch (e: any) {

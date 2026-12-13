@@ -125,8 +125,9 @@ function mountAuthRoutes(app: Application, ctx: AdminContext): void {
             if (!redeemed.ok) {
                 return res.status(400).json({ ok: false, error: redeemed.error || '卡密无效' });
             }
-            const card = redeemed.card!;
-            const expiresAt = card.days > 0 ? Date.now() + card.days * 24 * 60 * 60 * 1000 : 0;
+            const card = redeemed.card as any;
+            const addMs = (Number(card.days) || 0) * 24 * 60 * 60 * 1000 + (Number(card.hours) || 0) * 60 * 60 * 1000;
+            const expiresAt = addMs > 0 ? Date.now() + addMs : 0;
             const created = userStore.createUser({
                 username: String(username).trim(),
                 password: String(password),

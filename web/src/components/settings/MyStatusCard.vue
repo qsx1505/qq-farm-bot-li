@@ -60,6 +60,8 @@ async function queryCard() {
     const content: string[] = []
     if (Number(d.days) > 0)
       content.push(`${d.days} 天`)
+    if (Number(d.hours) > 0)
+      content.push(`${d.hours} 小时`)
     if (Number(d.quota) > 0)
       content.push(`额度 +${d.quota}`)
     const contentText = content.join(' · ') || '无附加内容'

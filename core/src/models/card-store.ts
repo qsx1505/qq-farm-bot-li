@@ -16,6 +16,7 @@ const CARDS_FILE: string = getDataFile('cards.json');
 interface CardRecord {
     code: string;
     days: number;
+    hours: number;
     quota: number;
     createdAt: number;
     usedAt: number;
@@ -45,6 +46,7 @@ function normalize(raw: any): CardsData {
         cards: cards.map((item: any) => ({
             code: String(item?.code || ''),
             days: Math.max(0, Math.round(Number(item?.days) || 0)),
+            hours: Math.max(0, Math.round(Number(item?.hours) || 0)),
             quota: Math.max(0, Math.round(Number(item?.quota) || 0)),
             createdAt: Number(item?.createdAt) || 0,
             usedAt: Number(item?.usedAt) || 0,
@@ -84,11 +86,13 @@ function listCards(): Array<CardRecord & { status: string }> {
         .map(card => ({ ...card, status: cardStatus(card) }));
 }
 
-function createCards(input: { count?: any; days?: any; quota?: any }): { ok: boolean; error?: string; cards?: string[] } {
+function createCards(input: { count?: any; days?: any; hours?: any; quota?: any }): { ok: boolean; error?: string; cards?: string[] } {
     const count = Math.max(1, Math.min(200, Math.round(Number(input?.count) || 0)));
     const days = Math.max(0, Math.min(3650, Math.round(Number(input?.days) || 0)));
+    const hours = Math.max(0, Math.min(24 * 30, Math.round(Number(input?.hours) || 0)));
     const quota = Math.max(0, Math.min(100, Math.round(Number(input?.quota) || 0)));
-    if (!days && !quota) return { ok: false, error: '天数与额度至少填一项' };
+    // 时间卡按天/小时计时长，额度卡按个增加登录位，二者至少填一项
+    if (!days && !hours && !quota) return { ok: false, error: '时间卡填天数或小时，额度卡填个数，至少填一项' };
 
     const data = load();
     const codes: string[] = [];
@@ -99,6 +103,7 @@ function createCards(input: { count?: any; days?: any; quota?: any }): { ok: boo
         data.cards.push({
             code,
             days,
+            hours,
             quota,
             createdAt: Date.now(),
             usedAt: 0,

@@ -30,6 +30,7 @@ interface ManagedUser {
 interface CardItem {
   code: string
   days: number
+  hours: number
   quota: number
   createdAt: number
   usedAt: number
@@ -71,7 +72,11 @@ const cards = ref<CardItem[]>([])
 const cardsLoading = ref(false)
 const genOpen = ref(false)
 const genBusy = ref(false)
-const genForm = ref({ count: '10', days: '30', quota: '0' })
+const genForm = ref({ kind: 'time' as 'time' | 'quota', count: '10', days: '', hours: '', quota: '1' })
+const cardKindOptions = [
+  { label: '时间卡（按天 / 小时计时长）', value: 'time' },
+  { label: '额度卡（按个增加登录位）', value: 'quota' },
+]
 const disableBusy = ref('')
 const removeBusy = ref('')
 
@@ -123,13 +128,25 @@ async function generateCards() {
     toast.warning('请填写生成数量')
     return
   }
+  const payload: Record<string, any> = { count }
+  if (genForm.value.kind === 'time') {
+    payload.days = Number(genForm.value.days) || 0
+    payload.hours = Number(genForm.value.hours) || 0
+    if (!payload.days && !payload.hours) {
+      toast.warning('时间卡请填写天数或小时')
+      return
+    }
+  }
+  else {
+    payload.quota = Number(genForm.value.quota) || 0
+    if (!payload.quota) {
+      toast.warning('额度卡请填写个数')
+      return
+    }
+  }
   genBusy.value = true
   try {
-    const { data } = await api.post('/api/cards', {
-      count,
-      days: Number(genForm.value.days) || 0,
-      quota: Number(genForm.value.quota) || 0,
-    })
+    const { data } = await api.post('/api/cards', payload)
     if (data.ok) {
       toast.success(data.message || '卡密已生成')
       genOpen.value = false
@@ -410,6 +427,15 @@ const stats = computed(() => [
   { label: '已禁用', value: summary.value.disabled },
 ])
 
+function durationText(card: CardItem): string {
+  const parts: string[] = []
+  if (card.days > 0)
+    parts.push(`${card.days} 天`)
+  if (card.hours > 0)
+    parts.push(`${card.hours} 小时`)
+  return parts.join('') || '—'
+}
+
 const unusedCount = computed(() => cards.value.filter(c => c.status === 'unused').length)
 
 onMounted(() => {
@@ -648,19 +674,29 @@ onMounted(() => {
       >
         <div class="users-panel__modal-form">
           <div class="users-panel__modal-row">
+            <label>类型</label>
+            <NSelect v-model:value="genForm.kind" :options="cardKindOptions" />
+          </div>
+          <div class="users-panel__modal-row">
             <label>数量</label>
             <NInput v-model:value="genForm.count" placeholder="1 - 200" />
           </div>
-          <div class="users-panel__modal-row">
-            <label>天数</label>
-            <NInput v-model:value="genForm.days" placeholder="0 = 不含时长" />
-          </div>
-          <div class="users-panel__modal-row">
+          <template v-if="genForm.kind === 'time'">
+            <div class="users-panel__modal-row">
+              <label>天</label>
+              <NInput v-model:value="genForm.days" placeholder="如 30" />
+            </div>
+            <div class="users-panel__modal-row">
+              <label>小时</label>
+              <NInput v-model:value="genForm.hours" placeholder="如 12" />
+            </div>
+          </template>
+          <div v-else class="users-panel__modal-row">
             <label>额度</label>
-            <NInput v-model:value="genForm.quota" placeholder="0 = 不含额度" />
+            <NInput v-model:value="genForm.quota" placeholder="个数，如 1" />
           </div>
           <p class="users-panel__modal-tip">
-            天数与额度至少填一项：天数用于激活/续费，额度用于增加登录位
+            时间卡按天/小时计时长（用于激活与续费）；额度卡按个增加登录位
           </p>
         </div>
         <template #footer>
@@ -680,7 +716,8 @@ onMounted(() => {
           <thead>
             <tr>
               <th>卡密</th>
-              <th>天数</th>
+              <th>类型</th>
+              <th>时长</th>
               <th>额度</th>
               <th>状态</th>
               <th>生成时间</th>
@@ -693,7 +730,12 @@ onMounted(() => {
               <td class="users-panel__code">
                 {{ card.code }}
               </td>
-              <td>{{ card.days || '—' }}</td>
+              <td>
+                <NTag size="small" :type="(card.days || card.hours) ? 'success' : 'info'">
+                  {{ (card.days || card.hours) ? '时间卡' : '额度卡' }}
+                </NTag>
+              </td>
+              <td>{{ durationText(card) }}</td>
               <td>{{ card.quota || '—' }}</td>
               <td>
                 <NTag v-if="card.status === 'unused'" size="small" type="success">
@@ -738,7 +780,7 @@ onMounted(() => {
               </td>
             </tr>
             <tr v-if="!cards.length">
-              <td colspan="7" class="users-panel__empty">
+              <td colspan="8" class="users-panel__empty">
                 {{ cardsLoading ? '加载中…' : '暂无卡密，点「生成卡密」创建' }}
               </td>
             </tr>
