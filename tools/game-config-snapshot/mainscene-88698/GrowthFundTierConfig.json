@@ -1,0 +1,513 @@
+[
+  {
+    "activity_id": 2026110103,
+    "tier_id": 1,
+    "reward_show": "101615:1;29005:2;1002:288",
+    "need_score": null,
+    "free_reward": null
+  },
+  {
+    "activity_id": 2026110103,
+    "tier_id": 2,
+    "reward_show": "1042:5;1002:188",
+    "need_score": null,
+    "free_reward": null
+  },
+  {
+    "activity_id": 2026110103,
+    "tier_id": 3,
+    "reward_show": "29005:2;1002:188",
+    "need_score": null,
+    "free_reward": null
+  },
+  {
+    "activity_id": 2026110103,
+    "tier_id": 4,
+    "reward_show": "1042:5;1002:188",
+    "need_score": null,
+    "free_reward": null
+  },
+  {
+    "activity_id": 2026110103,
+    "tier_id": 5,
+    "reward_show": "29005:2;1002:188",
+    "need_score": null,
+    "free_reward": null
+  },
+  {
+    "activity_id": 2026110103,
+    "tier_id": 6,
+    "reward_show": "1042:5;1002:188",
+    "need_score": null,
+    "free_reward": null
+  },
+  {
+    "activity_id": 2026110103,
+    "tier_id": 7,
+    "reward_show": "29005:2;1002:188",
+    "need_score": null,
+    "free_reward": null
+  },
+  {
+    "activity_id": 2026110103,
+    "tier_id": 8,
+    "reward_show": "1042:5;1002:188",
+    "need_score": null,
+    "free_reward": null
+  },
+  {
+    "activity_id": 2026110103,
+    "tier_id": 9,
+    "reward_show": "29005:2;1002:188",
+    "need_score": null,
+    "free_reward": null
+  },
+  {
+    "activity_id": 2026110103,
+    "tier_id": 10,
+    "reward_show": "1042:5;1002:188",
+    "need_score": null,
+    "free_reward": null
+  },
+  {
+    "activity_id": 2026110103,
+    "tier_id": 11,
+    "reward_show": "29005:2;1002:188",
+    "need_score": null,
+    "free_reward": null
+  },
+  {
+    "activity_id": 2026110103,
+    "tier_id": 12,
+    "reward_show": "1042:5;1002:188",
+    "need_score": null,
+    "free_reward": null
+  },
+  {
+    "activity_id": 2026110103,
+    "tier_id": 13,
+    "reward_show": "29005:2;401007:1;1002:388",
+    "need_score": null,
+    "free_reward": null
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 1,
+    "reward_show": "209002:1;8010014:1",
+    "need_score": 0,
+    "free_reward": "70110004:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 2,
+    "reward_show": "1005:500",
+    "need_score": 600,
+    "free_reward": "1005:200"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 3,
+    "reward_show": "70110004:5",
+    "need_score": 1200,
+    "free_reward": "101620:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 4,
+    "reward_show": "80013:1",
+    "need_score": 1800,
+    "free_reward": "70110003:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 5,
+    "reward_show": "8010024:1",
+    "need_score": 2400,
+    "free_reward": "70110008:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 6,
+    "reward_show": "1005:500",
+    "need_score": 3000,
+    "free_reward": "80002:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 7,
+    "reward_show": "70110008:5",
+    "need_score": 3600,
+    "free_reward": "101621:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 8,
+    "reward_show": "80013:1",
+    "need_score": 4200,
+    "free_reward": "70110004:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 9,
+    "reward_show": "101620:2",
+    "need_score": 4800,
+    "free_reward": "80002:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 10,
+    "reward_show": "203013:1;208013:1",
+    "need_score": 5400,
+    "free_reward": "8010024:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 11,
+    "reward_show": "8010024:1",
+    "need_score": 6000,
+    "free_reward": "1005:200"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 12,
+    "reward_show": "1005:500",
+    "need_score": 6600,
+    "free_reward": "101622:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 13,
+    "reward_show": "70110004:5",
+    "need_score": 7200,
+    "free_reward": "70110008:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 14,
+    "reward_show": "80013:1",
+    "need_score": 7800,
+    "free_reward": "70110003:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 15,
+    "reward_show": "8010034:1",
+    "need_score": 8400,
+    "free_reward": "70110008:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 16,
+    "reward_show": "1005:500",
+    "need_score": 9000,
+    "free_reward": "80002:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 17,
+    "reward_show": "70110008:3",
+    "need_score": 9600,
+    "free_reward": "101623:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 18,
+    "reward_show": "101621:2",
+    "need_score": 10200,
+    "free_reward": "70110004:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 19,
+    "reward_show": "8010034:1",
+    "need_score": 10800,
+    "free_reward": "80002:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 20,
+    "reward_show": "207013:1;202012:1",
+    "need_score": 11400,
+    "free_reward": "8010034:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 21,
+    "reward_show": "80013:1",
+    "need_score": 12000,
+    "free_reward": "1005:200"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 22,
+    "reward_show": "1005:500",
+    "need_score": 12600,
+    "free_reward": "70110008:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 23,
+    "reward_show": "70110004:5",
+    "need_score": 13200,
+    "free_reward": "101620:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 24,
+    "reward_show": "80013:1",
+    "need_score": 13800,
+    "free_reward": "70110003:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 25,
+    "reward_show": "8010034:1",
+    "need_score": 14400,
+    "free_reward": "70110008:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 26,
+    "reward_show": "1005:500",
+    "need_score": 15000,
+    "free_reward": "80002:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 27,
+    "reward_show": "70110008:3",
+    "need_score": 15600,
+    "free_reward": "101621:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 28,
+    "reward_show": "8010034:1",
+    "need_score": 16200,
+    "free_reward": "70110004:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 29,
+    "reward_show": "101622:2",
+    "need_score": 16800,
+    "free_reward": "80002:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 30,
+    "reward_show": "205012:1;206012:1",
+    "need_score": 17400,
+    "free_reward": "8010034:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 31,
+    "reward_show": "80013:1",
+    "need_score": 18000,
+    "free_reward": "1005:200"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 32,
+    "reward_show": "1005:500",
+    "need_score": 18600,
+    "free_reward": "101622:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 33,
+    "reward_show": "70110004:5",
+    "need_score": 19200,
+    "free_reward": "70110008:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 34,
+    "reward_show": "80013:1",
+    "need_score": 19800,
+    "free_reward": "70110003:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 35,
+    "reward_show": "8010044:1",
+    "need_score": 20400,
+    "free_reward": "70110008:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 36,
+    "reward_show": "1005:500",
+    "need_score": 21000,
+    "free_reward": "80002:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 37,
+    "reward_show": "70110008:3",
+    "need_score": 21600,
+    "free_reward": "101623:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 38,
+    "reward_show": "8010044:1",
+    "need_score": 22200,
+    "free_reward": "70110004:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 39,
+    "reward_show": "101623:2",
+    "need_score": 22800,
+    "free_reward": "80002:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 40,
+    "reward_show": "201013:1;8010044:1",
+    "need_score": 23400,
+    "free_reward": "610312:1;8010044:1"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 41,
+    "reward_show": "80011:10",
+    "need_score": 24000,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 42,
+    "reward_show": "80011:10",
+    "need_score": 24600,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 43,
+    "reward_show": "80011:10",
+    "need_score": 25200,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 44,
+    "reward_show": "80011:10",
+    "need_score": 25800,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 45,
+    "reward_show": "80011:10",
+    "need_score": 26400,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 46,
+    "reward_show": "80011:10",
+    "need_score": 27000,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 47,
+    "reward_show": "80011:10",
+    "need_score": 27600,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 48,
+    "reward_show": "80011:10",
+    "need_score": 28200,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 49,
+    "reward_show": "80011:10",
+    "need_score": 28800,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 50,
+    "reward_show": "80011:10",
+    "need_score": 29400,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 51,
+    "reward_show": "80011:10",
+    "need_score": 30000,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 52,
+    "reward_show": "80011:10",
+    "need_score": 30600,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 53,
+    "reward_show": "80011:10",
+    "need_score": 31200,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 54,
+    "reward_show": "80011:10",
+    "need_score": 31800,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 55,
+    "reward_show": "80011:10",
+    "need_score": 32400,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 56,
+    "reward_show": "80011:10",
+    "need_score": 33000,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 57,
+    "reward_show": "80011:10",
+    "need_score": 33600,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 58,
+    "reward_show": "80011:10",
+    "need_score": 34200,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 59,
+    "reward_show": "80011:10",
+    "need_score": 34800,
+    "free_reward": "100003:2"
+  },
+  {
+    "activity_id": 2026122501,
+    "tier_id": 60,
+    "reward_show": "80011:10",
+    "need_score": 35400,
+    "free_reward": "100003:2"
+  }
+]

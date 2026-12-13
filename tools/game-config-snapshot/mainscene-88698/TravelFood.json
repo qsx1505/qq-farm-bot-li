@@ -1,0 +1,92 @@
+[
+  {
+    "food_id": 8010011,
+    "place_max": 6,
+    "area_id": 1,
+    "level": 1,
+    "food_traveltime_min": 10,
+    "effects": "城市加权:4010101:70:加算;城市加权:4010102:30:加算",
+    "food_tag": "短途"
+  },
+  {
+    "food_id": 8010014,
+    "place_max": 6,
+    "area_id": 1,
+    "level": 1,
+    "food_traveltime_min": 10,
+    "effects": "城市加权:4010101:30:加算;城市加权:4010102:70:加算",
+    "food_tag": "短途"
+  },
+  {
+    "food_id": 8010021,
+    "place_max": 6,
+    "area_id": 1,
+    "level": 2,
+    "food_traveltime_min": 10,
+    "effects": "城市加权:4010201:70:加算;城市加权:4010202:30:加算",
+    "food_tag": "短途"
+  },
+  {
+    "food_id": 8010024,
+    "place_max": 6,
+    "area_id": 1,
+    "level": 2,
+    "food_traveltime_min": 10,
+    "effects": "城市加权:4010201:30:加算;城市加权:4010202:70:加算",
+    "food_tag": "短途"
+  },
+  {
+    "food_id": 8010031,
+    "place_max": 6,
+    "area_id": 1,
+    "level": 3,
+    "food_traveltime_min": 10,
+    "effects": "城市加权:4010301:70:加算;城市加权:4010302:30:加算",
+    "food_tag": "短途"
+  },
+  {
+    "food_id": 8010034,
+    "place_max": 6,
+    "area_id": 1,
+    "level": 3,
+    "food_traveltime_min": 10,
+    "effects": "城市加权:4010301:30:加算;城市加权:4010302:70:加算",
+    "food_tag": "短途"
+  },
+  {
+    "food_id": 8010041,
+    "place_max": 6,
+    "area_id": 1,
+    "level": 4,
+    "food_traveltime_min": 10,
+    "effects": "城市加权:4010401:70:加算;城市加权:4010402:30:加算",
+    "food_tag": "短途"
+  },
+  {
+    "food_id": 8010044,
+    "place_max": 6,
+    "area_id": 1,
+    "level": 4,
+    "food_traveltime_min": 10,
+    "effects": "城市加权:4010401:30:加算;城市加权:4010402:70:加算",
+    "food_tag": "短途"
+  },
+  {
+    "food_id": 8010051,
+    "place_max": 6,
+    "area_id": 1,
+    "level": 5,
+    "food_traveltime_min": 10,
+    "effects": "城市加权:4010501:70:加算;城市加权:4010502:30:加算",
+    "food_tag": "短途"
+  },
+  {
+    "food_id": 8010054,
+    "place_max": 6,
+    "area_id": 1,
+    "level": 5,
+    "food_traveltime_min": 10,
+    "effects": "城市加权:4010501:30:加算;城市加权:4010502:70:加算",
+    "food_tag": "短途"
+  }
+]

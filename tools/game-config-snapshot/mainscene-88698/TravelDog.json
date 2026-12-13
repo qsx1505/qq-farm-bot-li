@@ -1,0 +1,32 @@
+[
+  {
+    "dog_id": 90001,
+    "speed": 100,
+    "skill_ids": 900
+  },
+  {
+    "dog_id": 90002,
+    "speed": 100,
+    "skill_ids": 901
+  },
+  {
+    "dog_id": 90003,
+    "speed": 200,
+    "skill_ids": 900
+  },
+  {
+    "dog_id": 90011,
+    "speed": 200,
+    "skill_ids": 901
+  },
+  {
+    "dog_id": 90021,
+    "speed": 500,
+    "skill_ids": "900;9002101"
+  },
+  {
+    "dog_id": 90031,
+    "speed": 500,
+    "skill_ids": "901;9003101"
+  }
+]

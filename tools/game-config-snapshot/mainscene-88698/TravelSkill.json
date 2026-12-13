@@ -1,0 +1,72 @@
+[
+  {
+    "skill_id": 900,
+    "name": "精力旺",
+    "desc": "小幅降低宠物疲劳时间",
+    "skill_type": "宠物技能",
+    "icon": "gui/texture/petdog/dogSkill/img_dogTravel_skill3/spriteFrame"
+  },
+  {
+    "skill_id": 901,
+    "name": "导航仪",
+    "desc": "小幅缩短宠物游历时间",
+    "skill_type": "宠物技能",
+    "icon": "gui/texture/petdog/dogSkill/img_dogTravel_skill4/spriteFrame"
+  },
+  {
+    "skill_id": 9002101,
+    "name": "不白来",
+    "desc": "可大大提高事件被触发的概率",
+    "skill_type": "宠物技能",
+    "icon": "gui/texture/petdog/dogSkill/img_dogTravel_skill2/spriteFrame"
+  },
+  {
+    "skill_id": 9003101,
+    "name": "伴手礼",
+    "desc": "提升进入隐藏地点概率",
+    "skill_type": "宠物技能",
+    "icon": "gui/texture/petdog/dogSkill/img_dogTravel_skill1/spriteFrame"
+  },
+  {
+    "skill_id": 101,
+    "name": "出去玩",
+    "desc": "疲劳时间缩短10%",
+    "skill_type": "探险技能"
+  },
+  {
+    "skill_id": 102,
+    "name": "机灵鬼",
+    "desc": "兑换食物时降低金币消耗10%",
+    "skill_type": "探险技能"
+  },
+  {
+    "skill_id": 103,
+    "name": "不会累",
+    "desc": "疲劳时间缩短10%",
+    "skill_type": "探险技能"
+  },
+  {
+    "skill_id": 104,
+    "name": "好想家",
+    "desc": "游历时间缩短5%",
+    "skill_type": "探险技能"
+  },
+  {
+    "skill_id": 105,
+    "name": "寻宝犬",
+    "desc": "隐藏地点概率增加15%",
+    "skill_type": "探险技能"
+  },
+  {
+    "skill_id": 106,
+    "name": "不会累",
+    "desc": "疲劳时间缩短10%",
+    "skill_type": "探险技能"
+  },
+  {
+    "skill_id": 107,
+    "name": "好想家",
+    "desc": "游历时间缩短10%",
+    "skill_type": "探险技能"
+  }
+]

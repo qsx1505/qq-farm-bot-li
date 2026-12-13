@@ -1,0 +1,77 @@
+[
+  {
+    "level": 1,
+    "exp": 100,
+    "unlock_skill_ids": null
+  },
+  {
+    "level": 2,
+    "exp": 200,
+    "unlock_skill_ids": null
+  },
+  {
+    "level": 3,
+    "exp": 600,
+    "unlock_skill_ids": 101
+  },
+  {
+    "level": 4,
+    "exp": 1200,
+    "unlock_skill_ids": null
+  },
+  {
+    "level": 5,
+    "exp": 1600,
+    "unlock_skill_ids": null
+  },
+  {
+    "level": 6,
+    "exp": 2100,
+    "unlock_skill_ids": 102
+  },
+  {
+    "level": 7,
+    "exp": 3700,
+    "unlock_skill_ids": null
+  },
+  {
+    "level": 8,
+    "exp": 4300,
+    "unlock_skill_ids": null
+  },
+  {
+    "level": 9,
+    "exp": 5000,
+    "unlock_skill_ids": 103
+  },
+  {
+    "level": 10,
+    "exp": 5500,
+    "unlock_skill_ids": null
+  },
+  {
+    "level": 11,
+    "exp": 5500,
+    "unlock_skill_ids": null
+  },
+  {
+    "level": 12,
+    "exp": 5500,
+    "unlock_skill_ids": 104
+  },
+  {
+    "level": 13,
+    "exp": 5500,
+    "unlock_skill_ids": null
+  },
+  {
+    "level": 14,
+    "exp": 5500,
+    "unlock_skill_ids": null
+  },
+  {
+    "level": 15,
+    "exp": -1,
+    "unlock_skill_ids": 105
+  }
+]

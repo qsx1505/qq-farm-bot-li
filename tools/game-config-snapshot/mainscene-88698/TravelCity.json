@@ -1,0 +1,264 @@
+[
+  {
+    "city_id": 4010101,
+    "name": "成都",
+    "card_list": [
+      140101011,
+      140101012,
+      1700001,
+      1700002,
+      1700003,
+      1700004
+    ],
+    "collect_list": null,
+    "food_list": [
+      8010011
+    ],
+    "collection_series_id": null,
+    "desc": "天府蓉城，烟火悠悠，蜀韵绵长",
+    "is_lock_hide": false,
+    "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city0/spriteFrame",
+    "city_pos": {
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "city_id": 4010102,
+    "name": "都江堰",
+    "card_list": [
+      140101021,
+      140101022,
+      1700001,
+      1700002,
+      1700003,
+      1700004
+    ],
+    "collect_list": null,
+    "food_list": [
+      8010011
+    ],
+    "collection_series_id": null,
+    "desc": "千年古堰，引水安澜，润泽天府",
+    "is_lock_hide": false,
+    "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city1/spriteFrame",
+    "city_pos": {
+      "x": 100,
+      "y": 100
+    }
+  },
+  {
+    "city_id": 4010201,
+    "name": "自贡",
+    "card_list": [
+      140102011,
+      140102012,
+      1700005,
+      1700006,
+      1700007,
+      1700008
+    ],
+    "collect_list": null,
+    "food_list": [
+      8020011
+    ],
+    "collection_series_id": null,
+    "desc": "盐都灯城，龙隐丘山，古韵悠长",
+    "is_lock_hide": false,
+    "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city2/spriteFrame",
+    "city_pos": {
+      "x": 200,
+      "y": 200
+    }
+  },
+  {
+    "city_id": 4010202,
+    "name": "宜宾",
+    "card_list": [
+      140102021,
+      140102022,
+      1700005,
+      1700006,
+      1700007,
+      1700008
+    ],
+    "collect_list": null,
+    "food_list": [
+      8020011
+    ],
+    "collection_series_id": null,
+    "desc": "长江首城，三江汇流，酒香满城",
+    "is_lock_hide": false,
+    "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city3/spriteFrame",
+    "city_pos": {
+      "x": -100,
+      "y": -100
+    }
+  },
+  {
+    "city_id": 4010301,
+    "name": "广元",
+    "card_list": [
+      140103011,
+      140103012,
+      1700009,
+      1700010,
+      1700011,
+      1700012
+    ],
+    "collect_list": null,
+    "food_list": [
+      8030011
+    ],
+    "collection_series_id": null,
+    "desc": "蜀道雄关，女皇故里，翠岭藏幽",
+    "is_lock_hide": false,
+    "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city4/spriteFrame",
+    "city_pos": {
+      "x": -200,
+      "y": -200
+    }
+  },
+  {
+    "city_id": 4010302,
+    "name": "南充",
+    "card_list": [
+      140103021,
+      140103022,
+      1700009,
+      1700010,
+      1700011,
+      1700012
+    ],
+    "collect_list": null,
+    "food_list": [
+      8030011
+    ],
+    "collection_series_id": null,
+    "desc": "嘉陵江畔，果城文脉，山水含章",
+    "is_lock_hide": false,
+    "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city5/spriteFrame",
+    "city_pos": {
+      "x": -200,
+      "y": 100
+    }
+  },
+  {
+    "city_id": 4010401,
+    "name": "绵阳",
+    "card_list": [
+      140104011,
+      140104012,
+      1700013,
+      1700014,
+      1700015,
+      1700016
+    ],
+    "collect_list": null,
+    "food_list": [
+      8040011
+    ],
+    "collection_series_id": null,
+    "desc": "诗仙故里，科技新城，涪水悠悠",
+    "is_lock_hide": false,
+    "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city6/spriteFrame",
+    "city_pos": {
+      "x": -400,
+      "y": 200
+    }
+  },
+  {
+    "city_id": 4010402,
+    "name": "康定",
+    "card_list": [
+      140104021,
+      140104022,
+      1700013,
+      1700014,
+      1700015,
+      1700016
+    ],
+    "collect_list": null,
+    "food_list": [
+      8040011
+    ],
+    "collection_series_id": null,
+    "desc": "情歌故里，茶马古道，雪山绕城",
+    "is_lock_hide": false,
+    "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city7/spriteFrame",
+    "city_pos": {
+      "x": -300,
+      "y": 300
+    }
+  },
+  {
+    "city_id": 4010501,
+    "name": "稻城",
+    "card_list": [
+      140105011,
+      140105012,
+      1700017,
+      1700018,
+      1700019,
+      1700020
+    ],
+    "collect_list": null,
+    "food_list": [
+      8050011
+    ],
+    "collection_series_id": null,
+    "desc": "净土亚丁，神山海子，雪域秘境",
+    "is_lock_hide": false,
+    "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city8/spriteFrame",
+    "city_pos": {
+      "x": 300,
+      "y": 300
+    }
+  },
+  {
+    "city_id": 4010502,
+    "name": "攀枝花",
+    "card_list": [
+      140105021,
+      140105022,
+      1700017,
+      1700018,
+      1700019,
+      1700020
+    ],
+    "collect_list": null,
+    "food_list": [
+      8050011
+    ],
+    "collection_series_id": null,
+    "desc": "阳光花城，钒钛之城，暖韵长存",
+    "is_lock_hide": false,
+    "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city9/spriteFrame",
+    "city_pos": {
+      "x": 400,
+      "y": 400
+    }
+  },
+  {
+    "city_id": 4010601,
+    "name": "熊猫基地",
+    "card_list": null,
+    "collect_list": [
+      730011,
+      730012,
+      730013,
+      730014,
+      730015,
+      730016
+    ],
+    "food_list": null,
+    "collection_series_id": 3002,
+    "desc": "国宝家园，竹林清幽，萌趣天成",
+    "is_lock_hide": true,
+    "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city11/spriteFrame",
+    "city_pos": {
+      "x": 200,
+      "y": 100
+    }
+  }
+]
