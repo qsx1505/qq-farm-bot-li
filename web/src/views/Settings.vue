@@ -22,6 +22,7 @@ import ReleaseRollbackPanel from '@/components/settings/ReleaseRollbackPanel.vue
 import SmtpSettings from '@/components/settings/SmtpSettings.vue'
 import GiftCodeRedeemCard from '@/components/settings/GiftCodeRedeemCard.vue'
 import GameResourceSyncPanel from '@/components/settings/GameResourceSyncPanel.vue'
+import UsersPanel from '@/components/settings/UsersPanel.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -58,9 +59,9 @@ const qqBotStore = useQqBotPushStore()
 const appUpdateStore = useAppUpdateStore()
 const toast = useToastStore()
 
-type SettingsTab = 'account' | 'strategy' | 'automation' | 'system'
+type SettingsTab = 'account' | 'strategy' | 'automation' | 'system' | 'users'
 const storedTab = localStorage.getItem('settings-active-tab')
-const settingsTabKeys: SettingsTab[] = ['account', 'strategy', 'automation', 'system']
+const settingsTabKeys: SettingsTab[] = ['account', 'strategy', 'automation', 'system', 'users']
 // 牧场的自动化与养殖策略已移到「牧场策略」页，设置页只保留账号与系统。
 const ranchTabKeys: SettingsTab[] = ['account', 'system']
 const queryTab = String(route.query.tab || '')
@@ -92,9 +93,15 @@ const tabs = [
   { key: 'strategy', label: '策略设置', icon: 'i-carbon-settings-adjust' },
   { key: 'automation', label: '自动控制', icon: 'i-carbon-settings-adjust' },
   { key: 'system', label: '系统设置', icon: 'i-carbon-settings' },
+  { key: 'users', label: '用户管理', icon: 'i-carbon-user-multiple' },
 ] as const
 
-const visibleTabs = computed(() => inRanch.value ? tabs.filter(tab => ranchTabKeys.includes(tab.key)) : tabs)
+const isAdmin = computed(() => userStore.userInfo?.role === 'admin')
+const visibleTabs = computed(() => {
+  const base = inRanch.value ? tabs.filter(tab => ranchTabKeys.includes(tab.key)) : tabs
+  // 用户管理仅超级管理员可见
+  return base.filter(tab => tab.key !== 'users' || isAdmin.value)
+})
 
 function setActiveTab(value: string) {
   if (tabs.some(tab => tab.key === value))
@@ -2594,6 +2601,8 @@ onBeforeUnmount(() => {
         <!-- 系统设置：宽屏左侧分区目录 + 右侧单列卡片；窄屏目录退化成页首横向标签。
              单列而不是两列栅格：卡片位置固定，加一块新配置不会让别的块跳位；
              卡片内部自己用多列排字段，横向空间不浪费。 -->
+        <UsersPanel v-else-if="activeTab === 'users' && isAdmin" />
+
         <div v-else-if="activeTab === 'system'" class="settings-shell">
           <div class="settings-layout">
             <nav v-if="sectionNav.length" class="settings-nav" :aria-label="sectionNavLabel">
