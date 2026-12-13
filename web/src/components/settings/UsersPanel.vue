@@ -10,7 +10,7 @@ import api, { getApiErrorMessage } from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import { useToastStore } from '@/stores/toast'
 
-/** 用户管理（仅超级管理员可见）：列表 / 启停 / 改密 / 到期 / 删除 / 新建。 */
+/** 用户管理（仅超级管理员可见）：列表 / 启停 / 改密 / 到期 / 兑换卡密 / 删除 / 新建，以及卡密池。 */
 interface ManagedUser {
   id: string
   username: string
@@ -22,6 +22,19 @@ interface ManagedUser {
   cardCode?: string
   expired: boolean
   remainingDays: number
+  quota?: number
+  quotaUsed?: number
+}
+
+interface CardItem {
+  code: string
+  days: number
+  quota: number
+  createdAt: number
+  usedAt: number
+  usedBy: string
+  disabled: boolean
+  status: 'unused' | 'used' | 'disabled' | string
 }
 
 const toast = useToastStore()
@@ -40,17 +53,28 @@ const roleOptions = [
   { label: '超级管理员', value: 'admin' },
 ]
 
-// 行内编辑：改密码 / 设到期
+// 行内编辑：改密码 / 设到期 / 兑换卡密
 const pwdRowId = ref('')
 const pwdValue = ref('')
 const pwdBusy = ref(false)
 const expRowId = ref('')
 const expDays = ref('')
 const expBusy = ref(false)
+const redeemRowId = ref('')
+const redeemCode = ref('')
+const redeemBusy = ref(false)
 
 // 删除确认
 const delTarget = ref<ManagedUser | null>(null)
 const delBusy = ref(false)
+
+// 卡密池
+const cards = ref<CardItem[]>([])
+const cardsLoading = ref(false)
+const genOpen = ref(false)
+const genBusy = ref(false)
+const genForm = ref({ count: '10', days: '30', quota: '0' })
+const disableBusy = ref('')
 
 async function load() {
   loading.value = true
@@ -74,6 +98,82 @@ async function load() {
   }
   finally {
     loading.value = false
+  }
+}
+
+async function loadCards() {
+  cardsLoading.value = true
+  try {
+    const { data } = await api.get('/api/cards')
+    if (data.ok)
+      cards.value = data.data?.cards || []
+    else
+      toast.error(getApiErrorMessage(data, '加载卡密失败'))
+  }
+  catch (e: any) {
+    toast.error(getApiErrorMessage(e, '加载卡密失败'))
+  }
+  finally {
+    cardsLoading.value = false
+  }
+}
+
+async function generateCards() {
+  const count = Number(genForm.value.count)
+  if (!Number.isFinite(count) || count < 1) {
+    toast.warning('请填写生成数量')
+    return
+  }
+  genBusy.value = true
+  try {
+    const { data } = await api.post('/api/cards', {
+      count,
+      days: Number(genForm.value.days) || 0,
+      quota: Number(genForm.value.quota) || 0,
+    })
+    if (data.ok) {
+      toast.success(data.message || '卡密已生成')
+      await loadCards()
+    }
+    else {
+      toast.error(getApiErrorMessage(data, '生成失败'))
+    }
+  }
+  catch (e: any) {
+    toast.error(getApiErrorMessage(e, '生成失败'))
+  }
+  finally {
+    genBusy.value = false
+  }
+}
+
+async function disableCard(code: string) {
+  disableBusy.value = code
+  try {
+    const { data } = await api.post(`/api/cards/${encodeURIComponent(code)}/disable`)
+    if (data.ok) {
+      toast.success('卡密已作废')
+      await loadCards()
+    }
+    else {
+      toast.error(getApiErrorMessage(data, '作废失败'))
+    }
+  }
+  catch (e: any) {
+    toast.error(getApiErrorMessage(e, '作废失败'))
+  }
+  finally {
+    disableBusy.value = ''
+  }
+}
+
+async function copyCode(code: string) {
+  try {
+    await navigator.clipboard.writeText(code)
+    toast.success('卡密已复制')
+  }
+  catch {
+    toast.warning(`复制失败，请手动选择：${code}`)
   }
 }
 
@@ -182,6 +282,36 @@ async function submitExpires() {
   }
 }
 
+async function submitRedeem() {
+  const user = redeemRowId.value ? users.value.find(u => u.id === redeemRowId.value) : null
+  if (!user)
+    return
+  const value = redeemCode.value.trim()
+  if (!value) {
+    toast.warning('请输入卡密')
+    return
+  }
+  redeemBusy.value = true
+  try {
+    const { data } = await api.post(`/api/users/${user.id}/redeem`, { code: value })
+    if (data.ok) {
+      toast.success(data.message || '兑换成功')
+      redeemRowId.value = ''
+      redeemCode.value = ''
+      await Promise.all([load(), loadCards()])
+    }
+    else {
+      toast.error(getApiErrorMessage(data, '兑换失败'))
+    }
+  }
+  catch (e: any) {
+    toast.error(getApiErrorMessage(e, '兑换失败'))
+  }
+  finally {
+    redeemBusy.value = false
+  }
+}
+
 async function confirmDelete() {
   const user = delTarget.value
   if (!user)
@@ -220,6 +350,12 @@ function expiryText(user: ManagedUser): string {
   return `${fmtTime(user.expiresAt)}（剩 ${user.remainingDays} 天）`
 }
 
+function quotaText(user: ManagedUser): string {
+  if (user.role === 'admin')
+    return `${user.quotaUsed ?? 0} / 不限`
+  return `${user.quotaUsed ?? 0} / ${user.quota ?? 2}`
+}
+
 const stats = computed(() => [
   { label: '用户总数', value: summary.value.total },
   { label: '正常', value: summary.value.active },
@@ -227,7 +363,12 @@ const stats = computed(() => [
   { label: '已禁用', value: summary.value.disabled },
 ])
 
-onMounted(load)
+const unusedCount = computed(() => cards.value.filter(c => c.status === 'unused').length)
+
+onMounted(() => {
+  load()
+  loadCards()
+})
 </script>
 
 <template>
@@ -248,7 +389,7 @@ onMounted(load)
       <NButton size="small" :loading="loading" @click="load">
         刷新
       </NButton>
-      <span class="users-panel__hint">禁用或过期的用户，其会话会在下一次请求时立即失效</span>
+      <span class="users-panel__hint">禁用或过期的用户，其会话会在下一次请求时立即失效；额度超限的用户无法再登录新账号</span>
     </div>
 
     <!-- 新建用户表单 -->
@@ -292,6 +433,7 @@ onMounted(load)
             <th>用户名</th>
             <th>角色</th>
             <th>状态</th>
+            <th>额度</th>
             <th>创建时间</th>
             <th>最后登录</th>
             <th>有效期</th>
@@ -319,6 +461,9 @@ onMounted(load)
                 正常
               </NTag>
             </td>
+            <td class="users-panel__quota">
+              {{ quotaText(user) }}
+            </td>
             <td class="users-panel__time">
               {{ fmtTime(user.createdAt) }}
             </td>
@@ -335,6 +480,14 @@ onMounted(load)
                 :loading="actingId === user.id"
                 @update:value="(v: boolean) => toggleEnabled(user, v)"
               />
+              <NButton
+                size="tiny"
+                quaternary
+                type="primary"
+                @click="redeemRowId = redeemRowId === user.id ? '' : user.id; redeemCode = ''"
+              >
+                兑卡
+              </NButton>
               <NButton
                 size="tiny"
                 quaternary
@@ -362,12 +515,31 @@ onMounted(load)
             </td>
           </tr>
           <tr v-if="!users.length">
-            <td colspan="7" class="users-panel__empty">
+            <td colspan="8" class="users-panel__empty">
               {{ loading ? '加载中…' : '暂无用户' }}
             </td>
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- 行内：兑换卡密（续费 / 加额度） -->
+    <div v-if="redeemRowId" class="users-panel__inline">
+      <span>给「{{ users.find(u => u.id === redeemRowId)?.username }}」兑换卡密：</span>
+      <NInput
+        v-model:value="redeemCode"
+        size="small"
+        placeholder="XXXX-XXXX-XXXX-XXXX"
+        class="users-panel__field"
+        @keyup.enter="submitRedeem"
+      />
+      <NButton size="small" type="primary" :loading="redeemBusy" @click="submitRedeem">
+        兑换
+      </NButton>
+      <NButton size="small" quaternary @click="redeemRowId = ''">
+        取消
+      </NButton>
+      <span class="users-panel__hint">天数加到期时间，额度加登录额度上限</span>
     </div>
 
     <!-- 行内：重置密码 -->
@@ -407,6 +579,95 @@ onMounted(load)
       <NButton size="small" quaternary @click="expRowId = ''">
         取消
       </NButton>
+    </div>
+
+    <!-- ===== 卡密池 ===== -->
+    <div class="users-panel__cards">
+      <div class="users-panel__bar">
+        <h4 class="users-panel__subtitle">
+          卡密池
+        </h4>
+        <NButton size="small" type="primary" @click="genOpen = !genOpen">
+          {{ genOpen ? '收起' : '生成卡密' }}
+        </NButton>
+        <NButton size="small" :loading="cardsLoading" @click="loadCards">
+          刷新
+        </NButton>
+        <span class="users-panel__hint">未用 {{ unusedCount }} 张 · 注册激活 / 续费 / 购买额度均凭卡密</span>
+      </div>
+
+      <div v-if="genOpen" class="users-panel__create">
+        <NInput v-model:value="genForm.count" size="small" placeholder="数量" class="users-panel__field--short" />
+        <NInput v-model:value="genForm.days" size="small" placeholder="天数（0=不含时长）" class="users-panel__field" />
+        <NInput v-model:value="genForm.quota" size="small" placeholder="额度（0=不含额度）" class="users-panel__field" />
+        <NButton size="small" type="primary" :loading="genBusy" @click="generateCards">
+          生成
+        </NButton>
+        <span class="users-panel__hint">天数与额度至少填一项；额度卡可给用户增加登录位</span>
+      </div>
+
+      <div class="users-panel__table-wrap">
+        <table class="users-panel__table">
+          <thead>
+            <tr>
+              <th>卡密</th>
+              <th>天数</th>
+              <th>额度</th>
+              <th>状态</th>
+              <th>生成时间</th>
+              <th>使用时间</th>
+              <th class="users-panel__ops-th">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="card in cards" :key="card.code">
+              <td class="users-panel__code">
+                {{ card.code }}
+              </td>
+              <td>{{ card.days || '—' }}</td>
+              <td>{{ card.quota || '—' }}</td>
+              <td>
+                <NTag v-if="card.status === 'unused'" size="small" type="success">
+                  未使用
+                </NTag>
+                <NTag v-else-if="card.status === 'used'" size="small" type="default">
+                  已使用
+                </NTag>
+                <NTag v-else size="small" type="error">
+                  已作废
+                </NTag>
+              </td>
+              <td class="users-panel__time">
+                {{ fmtTime(card.createdAt) }}
+              </td>
+              <td class="users-panel__time">
+                {{ card.usedAt ? fmtTime(card.usedAt) : '—' }}
+              </td>
+              <td class="users-panel__ops">
+                <NButton size="tiny" quaternary @click="copyCode(card.code)">
+                  复制
+                </NButton>
+                <NPopconfirm
+                  v-if="card.status === 'unused'"
+                  @positive-click="disableCard(card.code)"
+                >
+                  <template #trigger>
+                    <NButton size="tiny" quaternary type="error" :loading="disableBusy === card.code">
+                      作废
+                    </NButton>
+                  </template>
+                  确认作废卡密 {{ card.code }}？
+                </NPopconfirm>
+              </td>
+            </tr>
+            <tr v-if="!cards.length">
+              <td colspan="7" class="users-panel__empty">
+                {{ cardsLoading ? '加载中…' : '暂无卡密，点「生成卡密」创建' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <!-- 删除确认 -->
@@ -456,6 +717,12 @@ onMounted(load)
   flex-wrap: wrap;
 }
 
+.users-panel__subtitle {
+  font-size: 14px;
+  font-weight: 700;
+  margin-right: 4px;
+}
+
 .users-panel__hint {
   font-size: 12px;
   opacity: .6;
@@ -470,6 +737,14 @@ onMounted(load)
   padding: 10px 12px;
   border: 1px dashed rgba(128, 128, 128, .4);
   border-radius: 10px;
+}
+
+.users-panel__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(128, 128, 128, .2);
 }
 
 .users-panel__field {
@@ -505,6 +780,15 @@ onMounted(load)
 
 .users-panel__name {
   font-weight: 600;
+}
+
+.users-panel__code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: .04em;
+}
+
+.users-panel__quota {
+  font-variant-numeric: tabular-nums;
 }
 
 .users-panel__time {

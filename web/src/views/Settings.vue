@@ -23,6 +23,7 @@ import SmtpSettings from '@/components/settings/SmtpSettings.vue'
 import GiftCodeRedeemCard from '@/components/settings/GiftCodeRedeemCard.vue'
 import GameResourceSyncPanel from '@/components/settings/GameResourceSyncPanel.vue'
 import UsersPanel from '@/components/settings/UsersPanel.vue'
+import MyStatusCard from '@/components/settings/MyStatusCard.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -1989,6 +1990,8 @@ onBeforeUnmount(() => {
       <div class="settings-body">
         <!-- 账号管理 -->
         <div v-if="activeTab === 'account'" class="space-y-4">
+          <MyStatusCard />
+
           <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 class="text-lg text-gray-900 font-bold dark:text-gray-100">

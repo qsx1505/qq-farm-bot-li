@@ -325,6 +325,24 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             const qrCodeAlreadySaved = (payload as any).wxQrCodeSaved === true;
             console.log('[account-save] 码比对', { codeChanged, prevLen: String(previousCode || '').length, newLen: submittedCode.length, wasRunning });
 
+            // 登录额度校验：仅新增、且非超管时校验（默认额度 2，卡密可增加）。
+            // 存量无 ownerId 的历史账号按归属规则归超管，不计入普通用户的已用额度。
+            if (!isUpdate) {
+                const me: any = getCurrentUser() || {};
+                if (me.role !== 'admin' && me.userId) {
+                    const userStoreForQuota = require('../../models/user-store');
+                    const ownerRecord = userStoreForQuota.findById(String(me.userId));
+                    const quota = ownerRecord ? (Number(ownerRecord.quota) > 0 ? Number(ownerRecord.quota) : 2) : 2;
+                    const used = getAccountList(ctx).filter((a: any) => String(a?.ownerId || '') === String(me.userId)).length;
+                    if (used >= quota) {
+                        return res.status(403).json({
+                            ok: false,
+                            error: `登录额度已用完（${used}/${quota}），请使用卡密购买额度后再登录 QQ 或微信`,
+                        });
+                    }
+                }
+            }
+
             const data = addOrUpdateAccount(payload);
             if (ctx.provider.addAccountLog) {
                 const accountId = isUpdate ? String(payload.id) : String((data.accounts.at(-1) || {}).id || '');

@@ -12,15 +12,94 @@ export {};
 
 const userStore = require('../../models/user-store');
 const sessionRegistry = require('../../models/session-registry');
-const { createAuthRequired, requireAdmin, handleApiError } = require('./middleware');
+const { createAuthRequired, requireAdmin, handleApiError, getAccountList } = require('./middleware');
+const cardStore = require('../../models/card-store');
 
 function mountUserRoutes(app: Application, ctx: AdminContext): void {
     const authRequired = createAuthRequired(ctx);
 
+    /** 核销一张卡密到指定用户：天数加到期时间、额度加登录额度上限。 */
+    function redeemToUser(rawCode: string, userId: string): { ok: boolean; error?: string; card?: any } {
+        const user = userStore.findById(userId);
+        if (!user) return { ok: false, error: '用户不存在' };
+        const result = cardStore.redeem(rawCode);
+        if (!result.ok) return { ok: false, error: result.error };
+        const card = result.card!;
+        if (card.days > 0) userStore.setExpires(userId, { addDays: card.days });
+        if (card.quota > 0) userStore.addQuota(userId, card.quota);
+        cardStore.markUsedBy(card.code, userId);
+        return { ok: true, card };
+    }
+
+    // ===== 卡密管理（仅超级管理员）=====
+    app.get('/api/cards', authRequired, requireAdmin, (_req: Request, res: Response) => {
+        try {
+            res.json({ ok: true, data: { cards: cardStore.listCards() } });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
+    app.post('/api/cards', authRequired, requireAdmin, (req: Request, res: Response) => {
+        try {
+            const result = cardStore.createCards(req.body || {});
+            if (!result.ok) return res.json({ ok: false, error: result.error });
+            res.json({ ok: true, data: { cards: result.cards }, message: `已生成 ${result.cards!.length} 张卡密` });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
+    app.post('/api/cards/:code/disable', authRequired, requireAdmin, (req: Request, res: Response) => {
+        try {
+            const result = cardStore.disableCard(String(req.params.code || ''));
+            res.json(result.ok ? { ok: true, message: '卡密已作废' } : result);
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
+    // ===== 卡密兑换 =====
+    // 管理员代某用户兑换（续费 / 购买额度）
+    app.post('/api/users/:id/redeem', authRequired, requireAdmin, (req: Request, res: Response) => {
+        try {
+            const result = redeemToUser(String(req.body?.code || ''), String(req.params.id || ''));
+            if (!result.ok) return res.json({ ok: false, error: result.error });
+            const card = result.card;
+            const parts: string[] = [];
+            if (card.days > 0) parts.push(`有效期 +${card.days} 天`);
+            if (card.quota > 0) parts.push(`登录额度 +${card.quota}`);
+            res.json({ ok: true, data: { card }, message: `兑换成功：${parts.join('，') || '已核销'}` });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
+    // 本人兑换（续费入口）
+    app.post('/api/redeem', authRequired, (req: Request, res: Response) => {
+        try {
+            const user = (req as any).user;
+            if (!user) return res.status(401).json({ ok: false, error: '未登录' });
+            const result = redeemToUser(String(req.body?.code || ''), String(user.userId));
+            if (!result.ok) return res.json({ ok: false, error: result.error });
+            const card = result.card;
+            const parts: string[] = [];
+            if (card.days > 0) parts.push(`有效期 +${card.days} 天`);
+            if (card.quota > 0) parts.push(`登录额度 +${card.quota}`);
+            res.json({ ok: true, data: { card }, message: `兑换成功：${parts.join('，') || '已核销'}` });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
     // ===== 用户管理 =====
     app.get('/api/users', authRequired, requireAdmin, (_req: Request, res: Response) => {
         try {
-            const users = userStore.listUsers();
+            const accounts = getAccountList(ctx);
+        const users = userStore.listUsers().map((u: any) => ({
+            ...u,
+            quotaUsed: accounts.filter((a: any) => String(a?.ownerId || '') === String(u.id)).length,
+        }));
             res.json({
                 ok: true,
                 data: {

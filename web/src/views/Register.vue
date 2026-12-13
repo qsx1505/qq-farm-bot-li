@@ -58,16 +58,24 @@ function validateForm(): boolean {
   return true
 }
 
+const cardCode = ref('')
+
 async function handleSubmit() {
   if (!validateForm())
     return
+
+  const code = cardCode.value.trim()
+  if (!code) {
+    error.value = '请填写卡密，凭卡密激活后才能使用'
+    return
+  }
 
   loading.value = true
   error.value = ''
   success.value = ''
 
   try {
-    const result = await userStore.register(username.value.trim(), password.value)
+    const result = await userStore.register(username.value.trim(), password.value, code)
     if (result.ok) {
       success.value = '注册成功，正在进入面板…'
       setTimeout(() => {
@@ -153,6 +161,24 @@ async function handleSubmit() {
             autocomplete="new-password"
             required
           />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="card-code">
+            <span class="i-carbon-ticket" />
+            卡密
+          </label>
+          <BaseInput
+            id="card-code"
+            v-model="cardCode"
+            type="text"
+            placeholder="XXXX-XXXX-XXXX-XXXX"
+            autocomplete="off"
+            required
+          />
+          <p class="form-hint">
+            凭卡密激活后才能使用，卡密由管理员提供
+          </p>
         </div>
 
         <div v-if="error" class="message error-message" role="alert">

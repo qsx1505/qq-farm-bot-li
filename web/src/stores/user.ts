@@ -51,6 +51,27 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
+  async function register(username: string, password: string, cardCode: string): Promise<LoginResult> {
+    try {
+      const res = await api.post('/api/register', { username, password, cardCode })
+      if (res.data.ok) {
+        token.value = res.data.data.token
+        userInfo.value = {
+          username: res.data.data.user.username,
+          role: 'user',
+          mustChangePassword: res.data.data.mustChangePassword,
+        }
+      }
+      return res.data
+    }
+    catch (error: any) {
+      const data = error.response?.data
+      return data
+        ? { ok: false, error: getApiErrorMessage(data, '网络错误'), errorType: data.errorType, remainingMs: data.remainingMs }
+        : { ok: false, error: getApiErrorMessage(error, '网络错误') }
+    }
+  }
+
   async function logout() {
     try {
       await api.post('/api/logout')
@@ -80,6 +101,7 @@ export const useUserStore = defineStore('user', () => {
 
   return {
     token,
+    register,
     userInfo,
     isLoggedIn,
     username,

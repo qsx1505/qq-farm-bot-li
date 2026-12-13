@@ -79,7 +79,8 @@ function mountAuthRoutes(app, ctx) {
     });
     // 卡密注册：卡密即开通时长，注册后立即可登录
     app.post('/api/register', (req, res) => {
-        const { username, password } = req.body || {};
+        const { username, password, cardCode } = req.body || {};
+        const cardStore = require('../../models/card-store');
         const clientIp = getClientIp(req);
         try {
             if (!username || !password) {
@@ -96,16 +97,30 @@ function mountAuthRoutes(app, ctx) {
             const strength = security.validatePasswordStrength(String(password));
             if (!strength.valid)
                 return res.status(400).json({ ok: false, error: strength.errors.join('；') });
-            // 开放注册：不再校验卡密。新账号默认长期有效（expiresAt=0 表示不限期），
-            // 需要限制时长时由管理员在「用户管理」里设置到期时间。
+            // 注册必须凭卡密激活：卡密的天数写入初始有效期、额度加到默认额度(2)上。
+            const code = String(cardCode || '').trim();
+            if (!code) {
+                return res.status(400).json({ ok: false, error: '请填写卡密，凭卡密激活后才能使用' });
+            }
+            const redeemed = cardStore.redeem(code);
+            if (!redeemed.ok) {
+                return res.status(400).json({ ok: false, error: redeemed.error || '卡密无效' });
+            }
+            const card = redeemed.card;
+            const expiresAt = card.days > 0 ? Date.now() + card.days * 24 * 60 * 60 * 1000 : 0;
             const created = userStore.createUser({
                 username: String(username).trim(),
                 password: String(password),
-                expiresAt: 0,
+                expiresAt,
+                quota: 2 + (card.quota || 0),
+                cardCode: code,
             });
             if (!created.ok) {
+                // 用户创建失败（如并发重名）时把卡密恢复为未使用，避免白白核销
+                cardStore.rollback(code, card.usedAt);
                 return res.status(400).json({ ok: false, error: created.error || '注册失败' });
             }
+            cardStore.markUsedBy(code, created.user.id);
             const token = issueToken();
             const user = created.user;
             sessionRegistry.create(token, { userId: user.id, username: user.username, role: 'user', expiresAt: user.expiresAt });
@@ -180,6 +195,7 @@ function mountAuthRoutes(app, ctx) {
                     role: 'user',
                     expiresAt: user?.expiresAt || 0,
                     remainingDays: record ? userStore.toPublic(record).remainingDays : 0,
+                    quota: record ? userStore.toPublic(record).quota : 2,
                     mustChangePassword: false,
                 },
             });

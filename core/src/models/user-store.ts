@@ -20,6 +20,8 @@ export interface UserRecord {
     enabled: boolean;
     lastLoginAt: number;
     cardCode: string;
+    /** 登录额度上限（QQ+微信总登录位），默认 2，卡密可增加 */
+    quota?: number;
     mustChangePassword?: boolean;
 }
 
@@ -32,6 +34,7 @@ export interface PublicUser {
     enabled: boolean;
     lastLoginAt: number;
     cardCode: string;
+    quota: number;
     expired: boolean;
     remainingDays: number;
 }
@@ -106,6 +109,7 @@ function toPublic(user: UserRecord): PublicUser {
         enabled: user.enabled,
         lastLoginAt: user.lastLoginAt,
         cardCode: user.cardCode,
+        quota: Number((user as any).quota) > 0 ? Math.round(Number((user as any).quota)) : 2,
         expired: user.expiresAt > 0 && now >= user.expiresAt,
         remainingDays: user.expiresAt > 0 ? Math.ceil(remainingMs / DAY_MS) : 0,
     };
@@ -136,6 +140,8 @@ function createUser(input: any): { ok: boolean; error?: string; user?: PublicUse
     const password = String(input?.password || '');
     const expiresAt = Number(input?.expiresAt) || 0;
     const cardCode = String(input?.cardCode || '');
+    const quotaInput = Number(input?.quota);
+    const quota = Number.isFinite(quotaInput) && quotaInput >= 0 ? Math.round(quotaInput) : 2;
     const role: 'user' | 'admin' = input?.role === 'admin' ? 'admin' : 'user';
 
     const usernameError = validateUsername(username);
@@ -156,6 +162,7 @@ function createUser(input: any): { ok: boolean; error?: string; user?: PublicUse
         enabled: true,
         lastLoginAt: 0,
         cardCode,
+        quota,
     };
     data.nextId += 1;
     data.users.push(user);
@@ -250,6 +257,18 @@ function setExpires(userId: string, payload: any): { ok: boolean; error?: string
     return { ok: true, user: toPublic(user) };
 }
 
+/** 购买额度：给用户增加登录额度上限。 */
+function addQuota(userId: string, amount: number): { ok: boolean; error?: string; user?: PublicUser } {
+    const user = findById(userId);
+    if (!user) return { ok: false, error: '用户不存在' };
+    const add = Math.round(Number(amount) || 0);
+    if (!add) return { ok: false, error: '额度数量无效' };
+    const current = Number(user.quota) > 0 ? Number(user.quota) : 2;
+    user.quota = Math.max(0, current + add);
+    save();
+    return { ok: true, user: toPublic(user) };
+}
+
 function deleteUser(userId: string): { ok: boolean; error?: string } {
     const data = load();
     const index = data.users.findIndex((u: UserRecord) => u.id === userId);
@@ -279,6 +298,7 @@ module.exports = {
     setPassword,
     setEnabled,
     setExpires,
+    addQuota,
     deleteUser,
     randomPassword,
     toPublic,
