@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NButton } from 'naive-ui/es/button'
 import { NInput } from 'naive-ui/es/input'
+import { NModal } from 'naive-ui/es/modal'
 import { NPopconfirm } from 'naive-ui/es/popconfirm'
 import { NSelect } from 'naive-ui/es/select'
 import { NSwitch } from 'naive-ui/es/switch'
@@ -134,6 +135,7 @@ async function generateCards() {
     })
     if (data.ok) {
       toast.success(data.message || '卡密已生成')
+      genOpen.value = false
       await loadCards()
     }
     else {
@@ -405,7 +407,7 @@ onMounted(() => {
     <!-- 工具栏 -->
     <div class="users-panel__bar">
       <NButton size="small" type="primary" @click="createOpen = !createOpen">
-        {{ createOpen ? '收起' : '新建用户' }}
+        新建用户
       </NButton>
       <NButton size="small" :loading="loading" @click="load">
         刷新
@@ -413,38 +415,49 @@ onMounted(() => {
       <span class="users-panel__hint">禁用或过期的用户，其会话会在下一次请求时立即失效；额度超限的用户无法再登录新账号</span>
     </div>
 
-    <!-- 新建用户表单 -->
-    <div v-if="createOpen" class="users-panel__create">
-      <NInput
-        v-model:value="createForm.username"
-        size="small"
-        placeholder="用户名（必填）"
-        class="users-panel__field"
-      />
-      <NInput
-        v-model:value="createForm.password"
-        size="small"
-        type="password"
-        show-password-on="click"
-        placeholder="密码（留空自动生成）"
-        class="users-panel__field"
-      />
-      <NInput
-        v-model:value="createForm.days"
-        size="small"
-        placeholder="有效天数（留空=永久）"
-        class="users-panel__field--short"
-      />
-      <NSelect
-        v-model:value="createForm.role"
-        size="small"
-        :options="roleOptions"
-        class="users-panel__field--short"
-      />
-      <NButton size="small" type="primary" :loading="creating" @click="createUser">
-        创建
-      </NButton>
-    </div>
+    <!-- 新建用户弹窗 -->
+    <NModal
+      v-model:show="createOpen"
+      preset="card"
+      title="新建用户"
+      :bordered="false"
+      :mask-closable="!creating"
+      :close-on-esc="!creating"
+    >
+      <div class="users-panel__modal-form">
+        <div class="users-panel__modal-row">
+          <label>用户名</label>
+          <NInput v-model:value="createForm.username" placeholder="必填，3-32 位字母数字下划线" />
+        </div>
+        <div class="users-panel__modal-row">
+          <label>密码</label>
+          <NInput
+            v-model:value="createForm.password"
+            type="password"
+            show-password-on="click"
+            placeholder="留空则自动生成"
+          />
+        </div>
+        <div class="users-panel__modal-row">
+          <label>有效天数</label>
+          <NInput v-model:value="createForm.days" placeholder="留空 = 永久有效" />
+        </div>
+        <div class="users-panel__modal-row">
+          <label>角色</label>
+          <NSelect v-model:value="createForm.role" :options="roleOptions" />
+        </div>
+      </div>
+      <template #footer>
+        <div class="users-panel__modal-footer">
+          <NButton :disabled="creating" @click="createOpen = false">
+            取消
+          </NButton>
+          <NButton type="primary" :loading="creating" @click="createUser">
+            创建
+          </NButton>
+        </div>
+      </template>
+    </NModal>
 
     <!-- 用户列表 -->
     <div class="users-panel__table-wrap">
@@ -609,7 +622,7 @@ onMounted(() => {
           卡密池
         </h4>
         <NButton size="small" type="primary" @click="genOpen = !genOpen">
-          {{ genOpen ? '收起' : '生成卡密' }}
+          生成卡密
         </NButton>
         <NButton size="small" :loading="cardsLoading" @click="loadCards">
           刷新
@@ -617,15 +630,43 @@ onMounted(() => {
         <span class="users-panel__hint">未用 {{ unusedCount }} 张 · 注册激活 / 续费 / 购买额度均凭卡密</span>
       </div>
 
-      <div v-if="genOpen" class="users-panel__create">
-        <NInput v-model:value="genForm.count" size="small" placeholder="数量" class="users-panel__field--short" />
-        <NInput v-model:value="genForm.days" size="small" placeholder="天数（0=不含时长）" class="users-panel__field" />
-        <NInput v-model:value="genForm.quota" size="small" placeholder="额度（0=不含额度）" class="users-panel__field" />
-        <NButton size="small" type="primary" :loading="genBusy" @click="generateCards">
-          生成
-        </NButton>
-        <span class="users-panel__hint">天数与额度至少填一项；额度卡可给用户增加登录位</span>
-      </div>
+      <!-- 生成卡密弹窗 -->
+      <NModal
+        v-model:show="genOpen"
+        preset="card"
+        title="生成卡密"
+        :bordered="false"
+        :mask-closable="!genBusy"
+        :close-on-esc="!genBusy"
+      >
+        <div class="users-panel__modal-form">
+          <div class="users-panel__modal-row">
+            <label>数量</label>
+            <NInput v-model:value="genForm.count" placeholder="1 - 200" />
+          </div>
+          <div class="users-panel__modal-row">
+            <label>天数</label>
+            <NInput v-model:value="genForm.days" placeholder="0 = 不含时长" />
+          </div>
+          <div class="users-panel__modal-row">
+            <label>额度</label>
+            <NInput v-model:value="genForm.quota" placeholder="0 = 不含额度" />
+          </div>
+          <p class="users-panel__modal-tip">
+            天数与额度至少填一项：天数用于激活/续费，额度用于增加登录位
+          </p>
+        </div>
+        <template #footer>
+          <div class="users-panel__modal-footer">
+            <NButton :disabled="genBusy" @click="genOpen = false">
+              取消
+            </NButton>
+            <NButton type="primary" :loading="genBusy" @click="generateCards">
+              生成
+            </NButton>
+          </div>
+        </template>
+      </NModal>
 
       <div class="users-panel__table-wrap">
         <table class="users-panel__table">
@@ -836,5 +877,43 @@ onMounted(() => {
   text-align: center;
   opacity: .6;
   padding: 24px 0;
+}
+</style>
+
+<style>
+.users-panel__modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.users-panel__modal-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.users-panel__modal-row label {
+  width: 64px;
+  flex-shrink: 0;
+  font-size: 13px;
+  opacity: .75;
+}
+
+.users-panel__modal-row .n-input,
+.users-panel__modal-row .n-select {
+  flex: 1;
+}
+
+.users-panel__modal-tip {
+  margin: 0;
+  font-size: 12px;
+  opacity: .6;
+}
+
+.users-panel__modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 </style>
