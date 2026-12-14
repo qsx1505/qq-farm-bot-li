@@ -25,6 +25,16 @@ function loadAccounts() {
     }
 }
 function saveAccounts(data) {
+    // 写前备份：每次落盘前把当前文件轮转为 .bak（防写坏/误清空后无从恢复）。
+    try {
+        const fs = require('node:fs');
+        if (fs.existsSync(ACCOUNTS_FILE)) {
+            fs.copyFileSync(ACCOUNTS_FILE, ACCOUNTS_FILE + '.bak');
+        }
+    }
+    catch {
+        // 备份失败不阻塞写入
+    }
     let normalized;
     try {
         ensureDataDir();
