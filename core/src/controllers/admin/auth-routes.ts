@@ -210,9 +210,11 @@ function mountAuthRoutes(app: Application, ctx: AdminContext): void {
                 return res.json({ ok: true, data: { items: changelogCache.items } });
             }
             const { execSync } = require('node:child_process');
+            // git 1.8.3 不支持 --date=format:（2.7+ 才有），用 iso 输出后裁剪到分钟
+            const repoRoot = process.env.FARM_REPO_ROOT || process.cwd();
             const out = execSync(
-                "git log --no-merges -25 --pretty=format:'%h|%ad|%s' --date=format:'%Y-%m-%d %H:%M'",
-                { cwd: process.cwd(), encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] },
+                "git log --no-merges -25 --pretty=format:'%h|%ad|%s' --date=iso",
+                { cwd: repoRoot, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] },
             ) || '';
             const items = out.split('\n').filter(Boolean).map((line: string) => {
                 const first = line.indexOf('|');
@@ -220,7 +222,7 @@ function mountAuthRoutes(app: Application, ctx: AdminContext): void {
                 if (first < 0 || second < 0) return null;
                 return {
                     hash: line.slice(0, first),
-                    date: line.slice(first + 1, second),
+                    date: line.slice(first + 1, second).trim().slice(0, 16),
                     subject: line.slice(second + 1).trim(),
                 };
             }).filter(Boolean) as Array<{ hash: string; date: string; subject: string }>;
