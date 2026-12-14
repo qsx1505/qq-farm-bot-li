@@ -20,6 +20,17 @@ const loading = ref(false)
 const lockoutRemaining = ref(0)
 const rateLimitRemaining = ref(0)
 
+const changelog = ref<Array<{ hash: string; date: string; subject: string }>>([])
+
+// 登录页直接拉更新日志（未登录接口，失败静默不影响登录）
+fetch('/api/changelog')
+  .then((r) => r.json())
+  .then((d: any) => {
+    if (d && d.ok && Array.isArray(d.data?.items))
+      changelog.value = d.data.items.slice(0, 12)
+  })
+  .catch(() => {})
+
 const usernameValid = computed(() => {
   const name = username.value
   if (!name)
@@ -203,6 +214,22 @@ onMounted(fetchGameVersion)
             账号续费
           </RouterLink>
         </template>
+      </div>
+
+      <div class="update-log" aria-label="更新日志">
+        <div class="update-log__head">
+          <span class="i-carbon-renew" />
+          更新日志
+        </div>
+        <ul v-if="changelog.length" class="update-log__list">
+          <li v-for="item in changelog" :key="item.hash" class="update-log__item">
+            <time class="update-log__date">{{ item.date }}</time>
+            <span class="update-log__subject" :title="item.subject">{{ item.subject }}</span>
+          </li>
+        </ul>
+        <div v-else class="update-log__empty">
+          暂无更新记录
+        </div>
       </div>
 
       <footer class="card-footer">
@@ -435,5 +462,59 @@ onMounted(fetchGameVersion)
   .logo-title {
     font-size: 19px;
   }
+}
+.update-log {
+  margin-top: 18px;
+  border-top: 1px solid rgba(128, 128, 128, .18);
+  padding-top: 10px;
+}
+
+.update-log__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7a70;
+  margin-bottom: 6px;
+}
+
+.update-log__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 152px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  scrollbar-width: thin;
+}
+
+.update-log__item {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  align-items: baseline;
+}
+
+.update-log__date {
+  flex-shrink: 0;
+  color: #8a978f;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.update-log__subject {
+  color: #3a473f;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.update-log__empty {
+  font-size: 12px;
+  color: #8a978f;
 }
 </style>

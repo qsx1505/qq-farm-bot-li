@@ -180,6 +180,33 @@ function mountAuthRoutes(app, ctx) {
             return handleApiError(res, e);
         }
     });
+    // 更新日志：登录页展示仓库最近提交（日期 + 标题），未登录可用；5 分钟缓存。
+    let changelogCache = null;
+    app.get('/api/changelog', (_req, res) => {
+        try {
+            if (changelogCache && Date.now() - changelogCache.at < 5 * 60 * 1000) {
+                return res.json({ ok: true, data: { items: changelogCache.items } });
+            }
+            const { execSync } = require('node:child_process');
+            const out = execSync("git log --no-merges -25 --pretty=format:'%h|%ad|%s' --date=format:'%Y-%m-%d %H:%M'", { cwd: process.cwd(), encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }) || '';
+            const items = out.split('\n').filter(Boolean).map((line) => {
+                const first = line.indexOf('|');
+                const second = line.indexOf('|', first + 1);
+                if (first < 0 || second < 0)
+                    return null;
+                return {
+                    hash: line.slice(0, first),
+                    date: line.slice(first + 1, second),
+                    subject: line.slice(second + 1).trim(),
+                };
+            }).filter(Boolean);
+            changelogCache = { at: Date.now(), items };
+            return res.json({ ok: true, data: { items } });
+        }
+        catch (e) {
+            return handleApiError(res, e);
+        }
+    });
     // 账号续费：到期用户凭新买的「时间卡密」自助续费（未登录可用，IP 限频）。
     // 与找回密码的区别：这里用的是全新未核销的卡，不要求 usedBy 匹配。
     app.post('/api/account-renew', (req, res) => {
