@@ -51,7 +51,7 @@ fi
 log "上游新提交 $AHEAD 个：$(git log --oneline HEAD..upstream/main | tr '\n' ' ' | cut -c1-200)"
 
 # 2) merge（任何冲突 → abort + 报告，等人工）
-if ! timeout 120 git -c user.name="auto-update" -c user.email="auto@local" merge origin/main --no-edit >>"$LOG" 2>&1; then
+if ! timeout 120 git -c user.name="auto-update" -c user.email="auto@local" merge upstream/main --no-edit >>"$LOG" 2>&1; then
   # 冲突分两类：dist 构建产物（每次 build 必然冲突）自动解决；源码冲突才回滚等人工
   while IFS= read -r f; do
     [ -z "$f" ] && continue
