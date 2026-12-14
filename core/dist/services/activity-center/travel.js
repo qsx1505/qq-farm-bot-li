@@ -69,6 +69,9 @@ const INVITE_WINDOW_SEC = 3600;
  * 拉长到 4 次尝试（含 3200ms 末档），避开自动化一轮里连续 RPC 后的限流峰值。
  */
 const INVITES_RETRY_DELAYS = [0, 800, 1600, 3200];
+/** 邀请列表降级告警节流：网关限流会连续多轮触发，5 分钟内只记一条。 */
+const INVITES_DEGRADED_LOG_GAP_MS = 5 * 60 * 1000;
+let lastInvitesDegradedLogAt = 0;
 const cardById = new Map((travel_2026122501_json_1.default.cards || []).map((card) => [String(card.id), card]));
 const cityById = new Map((travel_2026122501_json_1.default.cities || []).map((city) => [String(city.city_id), city]));
 const foodById = new Map((travel_2026122501_json_1.default.foods || []).map((food) => [String(food.food_id), food]));
@@ -892,10 +895,16 @@ function createTravelService(deps) {
         };
         sentList.sort((a, b) => (rank[a.state] ?? 9) - (rank[b.state] ?? 9));
         // degraded=true 表示这次有列表没读到：前端据此保留上一次的名单，不把空当权威。
-        if (degraded)
-            logWarn('活动', '同游邀请列表读取降级：网关限流，已保留上次名单', {
-                module: 'activity', event: '宠物旅行邀请列表', result: 'degraded',
-            });
+        // 网关限流会连续多轮触发，同一进程内 5 分钟只记一条，避免真实问题被刷屏的 warn 淹没。
+        if (degraded) {
+            const nowMs = Date.now();
+            if (nowMs - lastInvitesDegradedLogAt >= INVITES_DEGRADED_LOG_GAP_MS) {
+                lastInvitesDegradedLogAt = nowMs;
+                logWarn('活动', '同游邀请列表读取降级：网关限流，已保留上次名单', {
+                    module: 'activity', event: '宠物旅行邀请列表', result: 'degraded',
+                });
+            }
+        }
         return { sent: sentList, received: receivedList, degraded };
     }
     /** 面板分区刷新：trip 只读行程相关数据，memory 只读明信片/日记相关数据。 */
@@ -1629,8 +1638,19 @@ function createTravelService(deps) {
     }
     async function claimInitialItem() {
         return serializeMutation(async () => {
-            const reply = await rpc('ClaimInitialItem', 'TravelClaimInitialItemReply', 'TravelClaimInitialItemReply');
-            return tripDto(plainReply(reply));
+            let reply;
+            try {
+                reply = await rpc('ClaimInitialItem', 'TravelClaimInitialItemReply', 'TravelClaimInitialItemReply');
+            }
+            catch (error) {
+                // 1049017「初始道具已领取」是幂等的终态，不是失败：
+                // 转成 alreadyClaimed 让自动化据此永久置位进程内标记，不再每轮重发这个空请求。
+                const text = String(error?.message || error || '');
+                if (!/1049017|初始道具已领取/.test(text))
+                    throw error;
+                return { ok: true, alreadyClaimed: true, trip: null };
+            }
+            return { ok: true, trip: tripDto(plainReply(reply)) };
         });
     }
     /**
