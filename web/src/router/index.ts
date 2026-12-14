@@ -107,13 +107,18 @@ const router = createRouter({
       name: 'forgot-password',
       component: () => import('@/views/ForgotPassword.vue'),
     },
+    {
+      path: '/renew',
+      name: 'renew',
+      component: () => import('@/views/RenewAccount.vue'),
+    },
   ],
 })
 
 router.beforeEach(async (to, _from) => {
   NProgress.start()
 
-  if (to.name === 'login' || to.name === 'register' || to.name === 'forgot-password') {
+  if (to.name === 'login' || to.name === 'register' || to.name === 'forgot-password' || to.name === 'renew') {
     if (!adminToken.value) {
       validatedToken = ''
     writeValidatedToken('')

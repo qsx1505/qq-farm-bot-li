@@ -202,6 +202,59 @@ function mountAuthRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
+    // 账号续费：到期用户凭新买的「时间卡密」自助续费（未登录可用，IP 限频）。
+    // 与找回密码的区别：这里用的是全新未核销的卡，不要求 usedBy 匹配。
+    app.post('/api/account-renew', (req: Request, res: Response) => {
+        const { username, cardCode } = req.body || {};
+        const clientIp = getClientIp(req);
+        const cardStore = require('../../models/card-store');
+        try {
+            if (!username || !cardCode) {
+                return res.status(400).json({ ok: false, error: '请填写用户名和时间卡密' });
+            }
+            security.loadLoginAttempts();
+            const limit = security.checkRateLimit(clientIp);
+            if (!limit.allowed) {
+                return res.status(429).json({ ok: false, error: '操作过于频繁，请稍后再试', errorType: 'rate_limit', remainingMs: limit.remainingMs });
+            }
+
+            const user = userStore.findByUsername(String(username).trim());
+            if (!user) return res.status(400).json({ ok: false, error: '用户不存在' });
+            if (Number(user.expiresAt) === 0) {
+                return res.status(400).json({ ok: false, error: '该账号已是永久有效，无需续费' });
+            }
+
+            const queried = cardStore.queryCard(String(cardCode));
+            if (!queried.ok || !queried.card) return res.status(400).json({ ok: false, error: '卡密不存在' });
+            if (queried.card.disabled) return res.status(400).json({ ok: false, error: '卡密已作废' });
+            if (queried.card.usedAt) return res.status(400).json({ ok: false, error: '卡密已被使用' });
+            const addMs = (Number(queried.card.days) || 0) * 24 * 60 * 60 * 1000 + (Number(queried.card.hours) || 0) * 60 * 60 * 1000;
+            if (!(addMs > 0)) {
+                return res.status(400).json({ ok: false, error: '仅支持时间卡密（含有效天数/小时），额度卡不能用于续费' });
+            }
+
+            const redeemed = cardStore.redeem(String(cardCode));
+            if (!redeemed.ok) return res.status(400).json({ ok: false, error: redeemed.error || '核销失败' });
+            const card = redeemed.card!;
+            const base = Math.max(Date.now(), Number(user.expiresAt) || 0);
+            userStore.setExpires(String(user.id), { expiresAt: base + addMs });
+            cardStore.markUsedBy(card.code, String(user.id));
+
+            const timeParts: string[] = [];
+            if (card.days > 0) timeParts.push(`${card.days} 天`);
+            if (card.hours > 0) timeParts.push(`${card.hours} 小时`);
+            const fresh = userStore.findById(String(user.id));
+            const newExp = Number(fresh?.expiresAt) || 0;
+            adminLogger.info('账号自助续费', { username: user.username, card: card.code, add: timeParts.join(''), ip: clientIp });
+            return res.json({
+                ok: true,
+                message: `续费成功：有效期 +${timeParts.join('')}，新到期时间 ${new Date(newExp).toLocaleString('zh-CN', { hour12: false })}`,
+            });
+        } catch (e: any) {
+            return handleApiError(res, e);
+        }
+    });
+
     app.post('/api/logout', authRequired, (req: Request, res: Response) => {
         const token = (req as any).adminToken;
         if (token) {

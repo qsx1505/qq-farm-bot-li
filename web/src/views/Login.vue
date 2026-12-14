@@ -198,6 +198,10 @@ onMounted(fetchGameVersion)
           <RouterLink to="/forgot-password" class="register-link">
             忘记密码
           </RouterLink>
+          <span class="register-sep"> · </span>
+          <RouterLink to="/renew" class="register-link">
+            账号续费
+          </RouterLink>
         </template>
       </div>
 
