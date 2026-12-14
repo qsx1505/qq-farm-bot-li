@@ -246,11 +246,14 @@ function mountAccountRoutes(app, ctx) {
     app.post('/api/accounts', async (req, res) => {
         try {
             const rawBody = (req.body && typeof req.body === 'object') ? req.body : {};
-            const requestedName = typeof rawBody.name === 'string' ? rawBody.name.trim() : '';
-            const body = typeof rawBody.name === 'string' ? { ...rawBody, name: requestedName } : rawBody;
+            let requestedName = typeof rawBody.name === 'string' ? rawBody.name.trim() : '';
             if (!requestedName) {
-                return res.status(400).json({ ok: false, error: '账号备注不能为空' });
+                // 备注可留空（原为必填）：自动生成便于列表识别
+                const ts = new Date();
+                const pad = (n) => String(n).padStart(2, '0');
+                requestedName = `code登录${pad(ts.getMonth() + 1)}${pad(ts.getDate())}${pad(ts.getHours())}${pad(ts.getMinutes())}${pad(ts.getSeconds())}`;
             }
+            const body = { ...rawBody, name: requestedName };
             const visibleAccounts = getAccountList(ctx);
             const remarkMatchedAccount = !body.id && requestedName
                 ? visibleAccounts.find((account) => String(account.name || '').trim() === requestedName)

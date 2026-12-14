@@ -219,10 +219,6 @@ const toast = useToastStore()
 
 async function addAccount(data: any, isRelogin = false) {
   const name = String(data?.name || '').trim()
-  if (!isRelogin && !name) {
-    errorMessage.value = '请输入账号备注'
-    return false
-  }
 
   loading.value = true
   errorMessage.value = ''
@@ -403,10 +399,6 @@ async function loadLoginSettings() {
 async function submitManual() {
   errorMessage.value = ''
   warningMessage.value = ''
-  if (!props.editData && !form.name.trim()) {
-    errorMessage.value = '请输入账号备注'
-    return
-  }
   // 扫码 tab 下刚扫出来的 code 优先：编辑态表单里预填的是旧 code，
   // 用户扫完码再点保存时，要提交的是新扫出来的那个。
   const pendingCode = activeLoginTab.value === 'wx_qr'
@@ -916,8 +908,8 @@ onBeforeUnmount(() => {
           <BaseInput
             v-if="!editData"
             v-model="form.name"
-            label="账号备注（必填）"
-            placeholder="请输入账号备注"
+            label="账号备注（可留空）"
+            placeholder="留空将自动生成"
             class="farm-input"
           />
 
