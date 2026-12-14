@@ -5,7 +5,7 @@ export PATH=/usr/local/bin:/usr/local/node20/bin:$PATH
 REPO=/www/wwwroot/qq-farm-bot-li-main
 LOG="$REPO/runtime/auto-update.log"
 STATUS="$REPO/runtime/auto-update-status.json"
-FORK_REMOTE="fork"   # 已配置为 git@github.com:qsx1505/qq-farm-bot-li.git
+FORK_REMOTE="origin"   # 已配置为 git@github.com:qsx1505/qq-farm-bot-li.git
 
 # 单实例锁
 exec 9>/tmp/auto-update.lock
@@ -36,19 +36,19 @@ fi
 log "===== 检查上游 ====="
 
 # 1) fetch
-if ! timeout 180 git fetch origin refs/heads/main:refs/remotes/origin/main >>"$LOG" 2>&1; then
+if ! timeout 180 git fetch upstream refs/heads/main:refs/remotes/upstream/main >>"$LOG" 2>&1; then
   log "fetch 失败"
   set_status "fetch_fail" "拉取上游失败（gh-proxy 网络问题），下次自动重试"
   exit 1
 fi
 
-AHEAD=$(git rev-list --count HEAD..origin/main 2>/dev/null)
+AHEAD=$(git rev-list --count HEAD..upstream/main 2>/dev/null)
 if [ "$AHEAD" -eq 0 ]; then
   log "上游无新提交"
-  set_status "ok" "上游无新提交（当前 $(git rev-parse --short origin/main)）"
+  set_status "ok" "上游无新提交（当前 $(git rev-parse --short upstream/main)）"
   exit 0
 fi
-log "上游新提交 $AHEAD 个：$(git log --oneline HEAD..origin/main | tr '\n' ' ' | cut -c1-200)"
+log "上游新提交 $AHEAD 个：$(git log --oneline HEAD..upstream/main | tr '\n' ' ' | cut -c1-200)"
 
 # 2) merge（任何冲突 → abort + 报告，等人工）
 if ! timeout 120 git -c user.name="auto-update" -c user.email="auto@local" merge origin/main --no-edit >>"$LOG" 2>&1; then
@@ -57,8 +57,8 @@ if ! timeout 120 git -c user.name="auto-update" -c user.email="auto@local" merge
     [ -z "$f" ] && continue
     case "$f" in
       web/dist/*|core/dist/*)
-        if git cat-file -e "origin/main:$f" 2>/dev/null; then
-          git show "origin/main:$f" > "$f" 2>/dev/null && git add -- "$f" 2>/dev/null
+        if git cat-file -e "upstream/main:$f" 2>/dev/null; then
+          git show "upstream/main:$f" > "$f" 2>/dev/null && git add -- "$f" 2>/dev/null
         else
           rm -f "$f"
           git update-index --force-remove -- "$f" 2>/dev/null
@@ -110,7 +110,7 @@ log "web 构建通过"
 # 5) 提交构建产物
 git add -A >/dev/null 2>&1
 if ! git diff --cached --quiet 2>/dev/null; then
-  git -c user.name="auto-update" -c user.email="auto@local" commit -q -m "chore: 自动同步上游 $(git rev-parse --short origin/main) 后重新构建" >>"$LOG" 2>&1
+  git -c user.name="auto-update" -c user.email="auto@local" commit -q -m "chore: 自动同步上游 $(git rev-parse --short upstream/main) 后重新构建" >>"$LOG" 2>&1
 fi
 
 # 6) 部署：web release 切指针
@@ -179,7 +179,7 @@ fi
 
 # 9) 最终状态
 USERS_OK=$(curl -s --max-time 8 http://127.0.0.1:3007/api/capture-login/cert -o /dev/null -w "%{http_code}" 2>/dev/null)
-set_status "ok" "已同步上游 $(git rev-parse --short origin/main) 并部署（$NEWID），$PUSH_MSG"
+set_status "ok" "已同步上游 $(git rev-parse --short upstream/main) 并部署（$NEWID），$PUSH_MSG"
 chown -R www:www "$NEWROOT" "$R/dist" "$R/src" "$REPO/web/dist" "$REPO/core/dist" 2>/dev/null
 log "===== 完成：$NEWID | $PUSH_MSG ====="
 exit 0
