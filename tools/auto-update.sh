@@ -88,17 +88,18 @@ else
 fi
 
 # 3) core 编译
-TSC_OUT=$(su -s /bin/bash www -c "cd $REPO/core && export HOME=/home/www PATH=/usr/local/node20/bin:/usr/local/bin:\$PATH && npx tsc -p tsconfig.json --incremental false 2>&1")
-if echo "$TSC_OUT" | grep -q "error TS"; then
+TSC_OUT=$(cd "$REPO/core" && npx tsc -p tsconfig.json --incremental false 2>&1)
+TSC_RC=$?
+if [ $TSC_RC -ne 0 ]; then
   rollback_merge
-  log "core 编译失败，已回滚"
-  set_status "build_fail" "core TypeScript 编译失败，已回滚：$(echo "$TSC_OUT" | grep 'error TS' | head -1 | cut -c1-160)"
+  log "core 编译失败(rc=$TSC_RC)，已回滚"
+  set_status "build_fail" "core TypeScript 编译失败，已回滚：$(echo "$TSC_OUT" | grep -m1 -E 'error TS' | cut -c1-160)"
   exit 1
 fi
 log "core 编译通过"
 
 # 4) web 构建
-if ! su -s /bin/bash www -c "cd $REPO/web && export HOME=/home/www PATH=/usr/local/node20/bin:/usr/local/bin:\$PATH && NODE_OPTIONS=--max-old-space-size=1536 pnpm run build" >>"$LOG" 2>&1; then
+if ! (cd "$REPO/web" && NODE_OPTIONS=--max-old-space-size=1536 pnpm run build) >>"$LOG" 2>&1; then
   rollback_merge
   log "web 构建失败，已回滚"
   set_status "build_fail" "web 构建失败，已回滚（详见 auto-update.log）"
@@ -141,14 +142,14 @@ rsync -a --delete core/dist/ "$R/dist/" >>"$LOG" 2>&1
 rsync -a core/src/ "$R/src/" >>"$LOG" 2>&1
 chown -R www:www "$R" 2>/dev/null
 
-su -s /bin/bash www -c "cd $REPO && node tools/service-control.mjs stop backend" >>"$LOG" 2>&1
+cd "$REPO" && node tools/service-control.mjs stop backend >>"$LOG" 2>&1
 sleep 3
-if ! su -s /bin/bash www -c "cd $REPO && node tools/service-control.mjs start" >>"$LOG" 2>&1; then
+if ! (cd "$REPO" && node tools/service-control.mjs start) >>"$LOG" 2>&1; then
   # 启动失败：恢复 dist 重试一次
   log "backend 启动失败，恢复 dist 重试"
   rm -rf "$R/dist" && mv "$R/dist.bak-auto" "$R/dist"
   chown -R www:www "$R" 2>/dev/null
-  su -s /bin/bash www -c "cd $REPO && node tools/service-control.mjs start" >>"$LOG" 2>&1
+  (cd "$REPO" && node tools/service-control.mjs start) >>"$LOG" 2>&1
   set_status "deploy_fail" "backend 启动失败，已恢复旧 dist 并重启回滚"
   exit 1
 fi
@@ -179,5 +180,6 @@ fi
 # 9) 最终状态
 USERS_OK=$(curl -s --max-time 8 http://127.0.0.1:3007/api/capture-login/cert -o /dev/null -w "%{http_code}" 2>/dev/null)
 set_status "ok" "已同步上游 $(git rev-parse --short origin/main) 并部署（$NEWID），$PUSH_MSG"
+chown -R www:www "$NEWROOT" "$R/dist" "$R/src" "$REPO/web/dist" "$REPO/core/dist" 2>/dev/null
 log "===== 完成：$NEWID | $PUSH_MSG ====="
 exit 0
