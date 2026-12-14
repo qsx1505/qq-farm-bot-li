@@ -52,14 +52,40 @@ log "上游新提交 $AHEAD 个：$(git log --oneline HEAD..origin/main | tr '\n
 
 # 2) merge（任何冲突 → abort + 报告，等人工）
 if ! timeout 120 git -c user.name="auto-update" -c user.email="auto@local" merge origin/main --no-edit >>"$LOG" 2>&1; then
-  CONFLICTS=$(git diff --name-only --diff-filter=U 2>/dev/null | wc -l)
-  SRC=$(git diff --name-only --diff-filter=U 2>/dev/null | grep -vcE "^web/dist/|^core/dist/" || true)
-  rollback_merge
-  log "merge 冲突（源码 $SRC 个），已回滚，等人工处理"
-  set_status "conflict" "上游改动与本地定制冲突（$CONFLICTS 文件，源码 $SRC），已回滚待人工合并"
-  exit 1
+  # 冲突分两类：dist 构建产物（每次 build 必然冲突）自动解决；源码冲突才回滚等人工
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    case "$f" in
+      web/dist/*|core/dist/*)
+        if git cat-file -e "origin/main:$f" 2>/dev/null; then
+          git show "origin/main:$f" > "$f" 2>/dev/null && git add -- "$f" 2>/dev/null
+        else
+          rm -f "$f"
+          git update-index --force-remove -- "$f" 2>/dev/null
+        fi
+        ;;
+    esac
+  done < <(git diff --name-only --diff-filter=U 2>/dev/null)
+  SRC=$(git diff --name-only --diff-filter=U 2>/dev/null | grep -cE "^web/dist/|^core/dist/" >/dev/null; git diff --name-only --diff-filter=U 2>/dev/null | grep -vcE "^web/dist/|^core/dist/" || true)
+  SRC=${SRC:-0}
+  if [ "$SRC" -gt 0 ]; then
+    SRC_LIST=$(git diff --name-only --diff-filter=U 2>/dev/null | grep -vE "^web/dist/|^core/dist/" | head -5 | tr "\n" " ")
+    rollback_merge
+    log "merge 源码冲突 $SRC 个（$SRC_LIST），已回滚，等人工处理"
+    set_status "conflict" "上游改动与本地定制冲突（源码 $SRC：$SRC_LIST），已回滚待人工合并"
+    exit 1
+  fi
+  # 只剩 dist 已全部解决 → 完成 merge
+  if ! git -c user.name="auto-update" -c user.email="auto@local" commit --no-edit >>"$LOG" 2>&1; then
+    rollback_merge
+    log "merge commit 失败，已回滚"
+    set_status "conflict" "merge 提交阶段失败，已回滚待人工检查"
+    exit 1
+  fi
+  log "merge 完成（dist 冲突已自动解决）"
+else
+  log "merge 完成（无冲突）"
 fi
-log "merge 完成"
 
 # 3) core 编译
 TSC_OUT=$(su -s /bin/bash www -c "cd $REPO/core && export HOME=/home/www PATH=/usr/local/node20/bin:/usr/local/bin:\$PATH && npx tsc -p tsconfig.json --incremental false 2>&1")
