@@ -2868,7 +2868,7 @@ onBeforeUnmount(() => {
             <QQBotPushSettings />
           </div>
 
-          <SettingsSection id="settings-admin" data-nav="管理员" title="修改管理员密码" subtitle="更新后台管理登录凭据" icon="i-carbon-password" tone="amber">
+          <SettingsSection v-if="isAdmin" id="settings-admin" data-nav="管理员" title="修改管理员密码" subtitle="更新后台管理登录凭据" icon="i-carbon-password" tone="amber">
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <BaseInput
               v-model="passwordForm.old"
