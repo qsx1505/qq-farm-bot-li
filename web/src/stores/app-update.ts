@@ -222,8 +222,25 @@ export const useAppUpdateStore = defineStore('app-update', () => {
   function onVitePreloadError(event: Event): void {
     if (currentBuildId.value === 'dev')
       return
+    // 阻止 vite 默认抛错。chunk 加载失败（典型：部署重启 4 秒窗口撞上访问拿到 502）
+    // 会让路由导航永久挂起——表现为顶部进度条卡住、页面白屏但 version 轮询仍在跑；
+    // 失败过的模块会被浏览器标记，只有整页刷新能清掉。这里做自我恢复：
+    // 立即刷新一次；60 秒内已刷新过仍失败则交回版本检查，避免刷新循环。
     event.preventDefault?.()
-    void checkVersionNow(true)
+    const RECOVER_KEY = 'qq_farm_preload_recover'
+    try {
+      const last = Number(sessionStorage.getItem(RECOVER_KEY) || 0)
+      if (Date.now() - last < 60_000) {
+        sessionStorage.removeItem(RECOVER_KEY)
+        void checkVersionNow(true)
+        return
+      }
+      sessionStorage.setItem(RECOVER_KEY, String(Date.now()))
+    }
+    catch {
+      // sessionStorage 不可用时也尝试恢复
+    }
+    window.location.reload()
   }
 
   function startMonitoring(): void {
