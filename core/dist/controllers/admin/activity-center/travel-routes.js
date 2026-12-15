@@ -63,5 +63,8 @@ function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }) {
     app.post('/api/activity-center/travel/card/decline', withAccount((accountId, req) => (ctx.provider.declineTravelCardRequest(accountId, req.body?.message))));
     // 把新收录的明信片标为已读：{ids: [cardId]}。
     app.post('/api/activity-center/travel/card/mark-read', withAccount((accountId, req) => (ctx.provider.markTravelCardsRead(accountId, req.body?.ids))));
+    // 领取四川图鉴进度奖励：{target: 档位门槛(5/10/20/30/40)}。
+    // CardBookService.ClaimBookProgressReward，回包 album.claimed 是权威已领列表。
+    app.post('/api/activity-center/travel/card/progress/claim', withAccount((accountId, req) => (ctx.provider.claimBookProgressReward(accountId, req.body?.target))));
 }
 //# sourceMappingURL=travel-routes.js.map
