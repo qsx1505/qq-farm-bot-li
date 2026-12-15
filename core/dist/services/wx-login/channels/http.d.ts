@@ -20,6 +20,8 @@ export declare class CookieJar {
     header(rawUrl: string): string;
     absorb(rawUrl: string, headers: Headers): void;
     clear(): void;
+    /** 深拷贝：回调多形态探测时每次尝试都从同一份会话身份出发。 */
+    clone(): CookieJar;
 }
 export interface RequestOptions {
     method?: string;

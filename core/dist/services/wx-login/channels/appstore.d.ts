@@ -2,8 +2,19 @@ export {};
 import type { OAuthSpec, ScanChannel } from './types';
 /** 应用宝宿主与小游戏运行时身份。 */
 export declare const APPSTORE_APP_ID = "wxd44977328b36e647";
-/** 官方客户端身份与回调页来源，OAuth 网关同时校验这两项。 */
-export declare const YYB_CLIENT_UA = "YYBAppClient/5.10.8200.6949";
+/**
+ * 官方应用宝客户端请求头（来自 2026-12-15 应用宝扫码 HAR）。
+ * 二维码页、轮询、OAuth 回调都使用同一串完整 CEF UA；只写短 UA 会让网关回调失败。
+ */
+export declare const YYB_CLIENT_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0 CefView/1.0 (Windows; en-us) YYBAppClient/5.10.8100.6910 Safari/537.36";
+/**
+ * 应用宝扫码的 OAuth state 用本机设备 guid（32 位小写十六进制），
+ * 且必须与 qq.com Cookie 里的 guid 值一致。2026-12-15 实测：同一 code 携带
+ * 设备身份 Cookie 集、state=guid 时 pcyyb_oauth 返回 302 + RC_SUCCESS；
+ * 缺 Cookie 或 state 对不上都会被判 403 -107 RC_NO_AUTH_ERR。
+ */
+/** 官方二维码 iframe 从应用宝个人页发起，回调则从微信授权页发起。 */
+export declare const YYB_QR_REFERER = "https://pc.yyb.qq.com/";
 export declare const WEIXIN_REFERER = "https://open.weixin.qq.com/";
 /** 32 位小写十六进制 guid，与桌面客户端形态一致。 */
 export declare function newAppStoreGuid(): string;
@@ -33,9 +44,9 @@ export declare function requestLoginBuffer(identity: LoginBufferIdentity, timeou
 }>;
 export declare function fetchNickname(openid: string, accessToken: string, guid: string, timeoutMs: number): Promise<string>;
 /**
- * 应用宝渠道：先经 subscribe 网关注册 32 位 guid，guid 同时充当 OAuth state
- * 并在回调时作为 Cookie 携带；换 buffer、刷新与手游助手共用同一套接口。
- * OAuth 网关同时校验：guid 已注册、state/Cookie guid 一致、客户端 UA、微信 Referer。
+ * 应用宝渠道：二维码页、轮询与 OAuth 回调全程携带官方桌面客户端 qq.com 设备 Cookie，
+ * OAuth state 固定为设备 guid（与 Cookie guid 一致）；换 buffer、刷新与手游助手共用同一套接口。
+ * OAuth 网关同时校验：设备 Cookie 身份（guid/qimei/appid 等）、客户端 UA、微信 Referer。
  */
 export declare const appstoreChannel: ScanChannel;
 //# sourceMappingURL=appstore.d.ts.map
