@@ -1,16 +1,25 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.gameassistChannel = void 0;
-const http_1 = require("./http");
+exports.gameassistChannel = exports.SYZS_CLIENT_UA = void 0;
 const appstore_1 = require("./appstore");
 const credentials_1 = require("./credentials");
 const types_1 = require("./types");
+const callback_probe_1 = require("./callback-probe");
+const device_identity_1 = require("./device-identity");
 const OAUTH_APP_ID = 'wxef99873dbfab493c';
 /** 手游助手是 Androws 重编译产物，宿主身份与应用宝相同，登录票据接口也共用。 */
 const HOST_APP_ID = 'wxd44977328b36e647';
 const CALLBACK_URL = 'https://yybadaccess.3g.qq.com/syzslogin/syzs_oauth';
 const SCOPE = 'snsapi_login,snsapi_runtime_pcsdk';
 const DEFAULT_EXPIRES_IN_SECONDS = 30 * 86400;
+/**
+ * 官方手游助手客户端请求头（来自 2026-12-15 手游助手扫码 HAR）。
+ * 二维码页与 syzs_oauth 回调都带这串完整 CEF UA，回调 Referer 为微信授权页。
+ */
+exports.SYZS_CLIENT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0 CefView/1.0 (Windows; en-us) SYZSAppClient/6.10.7110.578 Safari/537.36';
+const SYZS_QR_REFERER = 'https://pc.syzs.qq.com/';
+const SYZS_AUTH_REFERER = 'https://open.weixin.qq.com/';
+const BROWSER_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7';
 function pick(source, ...keys) {
     if (!source || typeof source !== 'object')
         return '';
@@ -95,8 +104,9 @@ exports.gameassistChannel = {
     hostAppId: HOST_APP_ID,
     canRefresh: true,
     buildOAuth() {
-        // 该渠道的 state 只接受数字，否则回调页直接报参数错误。
-        const state = String(Math.floor(Math.random() * 9e15) + 1e15);
+        // 网关要求 state 为官方形状的数字浮点串（官方 JS：100 * Math.random()），
+        // 非数字 state 回调会被直接判参数错误；整数形态也已不再被接受。
+        const state = (Math.random() * 100).toFixed(14);
         const redirect = `${CALLBACK_URL}?login_type=wx&domain=1&syzs_prefix=`;
         const params = new URLSearchParams({
             appid: OAUTH_APP_ID,
@@ -108,7 +118,16 @@ exports.gameassistChannel = {
             self_redirect: 'true',
             style: 'black',
         });
-        return { url: `https://open.weixin.qq.com/connect/qrconnect?${params.toString()}`, state };
+        return {
+            url: `https://open.weixin.qq.com/connect/qrconnect?${params.toString()}`,
+            state,
+            headers: {
+                'User-Agent': exports.SYZS_CLIENT_UA,
+                'Referer': SYZS_QR_REFERER,
+                'Accept': BROWSER_ACCEPT,
+            },
+            cookies: (0, device_identity_1.getGameassistDeviceCookies)(),
+        };
     },
     async exchange(code, ctx) {
         const timeout = ctx.timeoutMs ?? 35_000;
@@ -119,29 +138,58 @@ exports.gameassistChannel = {
             code,
             state: ctx.state,
         });
-        const response = await (0, http_1.httpRequest)(`${CALLBACK_URL}?${params.toString()}`, ctx.jar, { timeout });
-        if (response.status < 200 || response.status >= 400) {
-            throw new types_1.ChannelExchangeError('gameassist', 'oauth_callback', `HTTP ${response.status}`);
-        }
-        const text = response.body.toString('utf8');
-        let json = null;
-        if (text.trim().startsWith('{')) {
-            try {
-                json = JSON.parse(text);
-            }
-            catch {
-                json = null;
-            }
-        }
-        const fromHtml = json ? new Map() : cookiesFromHtml(text);
+        const callbackUrl = `${CALLBACK_URL}?${params.toString()}`;
+        const officialHeaders = {
+            'sec-ch-ua': '"Not(A:Brand";v="8", "Chromium";v="144"',
+            'sec-ch-ua-mobile': '?0',
+            'sec-ch-ua-platform': '"Windows"',
+            'upgrade-insecure-requests': '1',
+            'User-Agent': exports.SYZS_CLIENT_UA,
+            'Accept': BROWSER_ACCEPT,
+            'Referer': SYZS_AUTH_REFERER,
+            'Accept-Language': 'en-US,en;q=0.9',
+            'Sec-Fetch-Site': 'same-site',
+            'Sec-Fetch-Mode': 'navigate',
+            'Sec-Fetch-Dest': 'iframe',
+            'Priority': 'u=0, i',
+        };
         const host = new URL(CALLBACK_URL).hostname;
-        const fromJar = ctx.jar.entries(host);
-        const credential = buildCallbackCredential(new Map([...fromHtml, ...fromJar]), json, Date.now());
-        if (!credential.openid)
-            throw new types_1.ChannelExchangeError('gameassist', 'oauth_callback', 'callback did not provide openid');
-        if (!credential.accessToken)
-            throw new types_1.ChannelExchangeError('gameassist', 'oauth_callback', 'callback did not provide access token');
-        assertScope(credential.scope);
+        const outcome = await (0, callback_probe_1.probeCallback)('gameassist', callbackUrl, timeout, [
+            { name: 'syzs-official', headers: officialHeaders, followRedirects: false },
+            {
+                name: 'ref-chrome',
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+                    'Accept': 'text/html,application/json',
+                    'Referer': SYZS_AUTH_REFERER,
+                },
+                followRedirects: true,
+            },
+            { name: 'web-minimal', headers: { 'User-Agent': 'Mozilla/5.0' }, followRedirects: true },
+            { name: 'syzs-official-follow', headers: officialHeaders, followRedirects: true },
+        ], (res, jar) => {
+            const text = res.body.toString('utf8');
+            let json = null;
+            if (text.trim().startsWith('{')) {
+                try {
+                    json = JSON.parse(text);
+                }
+                catch {
+                    json = null;
+                }
+            }
+            const fromHtml = json ? new Map() : cookiesFromHtml(text);
+            const fromJar = jar.entries(host);
+            const credential = buildCallbackCredential(new Map([...fromHtml, ...fromJar]), json, Date.now());
+            if (!credential.openid || !credential.accessToken)
+                return null;
+            assertScope(credential.scope);
+            return credential;
+        }, ctx.jar);
+        if (!outcome.ok || !outcome.value) {
+            throw new types_1.ChannelExchangeError('gameassist', 'oauth_callback', `HTTP ${outcome.status}`);
+        }
+        const credential = outcome.value;
         const { loginBuffer, hostAppId } = await (0, appstore_1.requestLoginBuffer)({ openid: credential.openid, accessToken: credential.accessToken, refreshToken: credential.refreshToken }, timeout);
         return {
             provider: 'gameassist',

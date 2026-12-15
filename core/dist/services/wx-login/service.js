@@ -13,8 +13,10 @@ const types_1 = require("./channels/types");
 const appstore_1 = require("./channels/appstore");
 const credentials_1 = require("./channels/credentials");
 const native_protocol_1 = require("./native-protocol");
+const device_identity_1 = require("./channels/device-identity");
 const QR_IMAGE_BASE = 'https://open.weixin.qq.com/connect/qrcode/';
-const QR_POLL_URL = 'https://long.open.weixin.qq.com/connect/l/qrconnect';
+/** 官方扫码 HAR 使用 lp.open.weixin.qq.com；long.* 的旧轮询域名在部分网络下不可达。 */
+const QR_POLL_URL = 'https://lp.open.weixin.qq.com/connect/l/qrconnect';
 const DEFAULT_ACCESS_TOKEN_TTL_SECONDS = 7200;
 const STAGE_LABELS = {
     guid_register: 'guid 激活',
@@ -32,13 +34,19 @@ const KNOWN_ERRORS = [
 function describeChannelError(channel, error) {
     if (error instanceof types_1.ChannelExchangeError) {
         const stage = STAGE_LABELS[error.stage] || error.stage;
-        const suffix = error.code === null ? '' : `（代码 ${error.code}）`;
+        // 把可操作细节带出来：回调 HTTP 状态、缺失字段，避免只看到笼统的「回调失败」。
+        const httpStatus = /\bHTTP (\d{3})\b/.exec(error.message)?.[1];
+        const missingField = /did not provide (openid|access token)/i.exec(error.message)?.[1];
+        const detail = httpStatus ? `HTTP ${httpStatus}` : missingField ? `缺少 ${missingField}` : '';
+        const suffix = error.code !== null
+            ? `（代码 ${error.code}${detail ? `，${detail}` : ''}）`
+            : detail ? `（${detail}）` : '';
         for (const [pattern, text] of KNOWN_ERRORS) {
             if (pattern.test(error.message))
                 return `${channel.label}${text}`;
         }
         if (error.stage === 'oauth_callback' && error.code === -107) {
-            return `${channel.label}微信授权被拒绝，请确认扫码的微信已授权该渠道`;
+            return `${channel.label}微信授权被拒绝（-107）：设备身份未通过校验，请先运行 tools/wx-import-identity.cjs 导入本机抓包设备身份`;
         }
         return `${channel.label}${stage}失败${suffix}`;
     }
@@ -89,28 +97,47 @@ class WxLoginService {
         const jar = new http_1.CookieJar();
         // 渠道可能需要先做异步激活（应用宝 guid 注册），再生成 OAuth 地址。
         const spec = await channel.buildOAuth();
-        const page = await (0, http_1.httpRequest)(spec.url, jar);
+        // 官方客户端的 qq.com 设备身份 Cookie：二维码页、轮询与 OAuth 回调全程携带，
+        // 缺这套 Cookie 时 pcyyb_oauth / syzs_oauth 会判 -107 RC_NO_AUTH_ERR。
+        if (spec.cookies)
+            (0, device_identity_1.seedDeviceCookies)(jar, spec.cookies);
+        const page = await (0, http_1.httpRequest)(spec.url, jar, { headers: spec.headers });
         if (page.status < 200 || page.status >= 300) {
             throw new Error(`Unable to create WeChat QR session (HTTP ${page.status})`);
         }
         const uuid = /\/connect\/qrcode\/([^"'>\s]+)/.exec(page.body.toString('utf8'))?.[1];
         if (!uuid)
             throw new Error('Unable to parse the WeChat QR session');
-        const qr = await (0, http_1.httpRequest)(`${QR_IMAGE_BASE}${encodeURIComponent(uuid)}`, jar);
+        const qr = await (0, http_1.httpRequest)(`${QR_IMAGE_BASE}${encodeURIComponent(uuid)}`, jar, { headers: spec.headers });
         if (qr.status < 200 || qr.status >= 300) {
             throw new Error(`Unable to download WeChat QR image (HTTP ${qr.status})`);
         }
-        return { session: { channel: channel.id, state: spec.state, jar, uuid }, qr: qr.body };
+        return {
+            session: { channel: channel.id, state: spec.state, jar, uuid, requestHeaders: spec.headers },
+            qr: qr.body,
+        };
     }
     async poll(session) {
         if (session.oauthCode)
             return 'authorized';
-        const params = new URLSearchParams({ uuid: session.uuid, _: String(Date.now()) });
-        const response = await (0, http_1.httpRequest)(`${QR_POLL_URL}?${params}`, session.jar, { timeout: 35_000 });
+        const params = new URLSearchParams({ uuid: session.uuid });
+        // 官方在「已扫未确认」(404) 之后才带 last=404 等待授权；408 等待态不能带 last。
+        if (session.lastPollCode === '404')
+            params.set('last', '404');
+        // 二维码页的 Referer 是宿主首页，轮询脚本的 Referer 固定为微信授权页、Accept 为 */*。
+        const pollHeaders = session.requestHeaders
+            ? { ...session.requestHeaders, Referer: 'https://open.weixin.qq.com/', Accept: '*/*' }
+            : undefined;
+        const response = await (0, http_1.httpRequest)(`${QR_POLL_URL}?${params}`, session.jar, {
+            timeout: 35_000,
+            headers: pollHeaders,
+        });
         if (response.status < 200 || response.status >= 300)
             throw new Error(`WeChat QR polling failed (HTTP ${response.status})`);
         const body = response.body.toString('utf8');
         const errcode = /wx_errcode\s*=\s*(\d+)/.exec(body)?.[1];
+        if (errcode)
+            session.lastPollCode = errcode;
         if (errcode === '408')
             return 'waiting';
         if (errcode === '404')
@@ -123,6 +150,12 @@ class WxLoginService {
             const code = /wx_code\s*=\s*'([^']+)'/.exec(body)?.[1];
             if (!code)
                 throw new Error('WeChat authorization response did not include a code');
+            // 脱敏指纹：验证拿到的是完整微信 code（32 位），排查网关判失效时不泄露明文。
+            console.warn('[wx-login-diag] poll authorized', {
+                channel: session.channel,
+                uuid: session.uuid,
+                code: `${code.length}:${code.slice(0, 3)}***${code.slice(-3)}`,
+            });
             session.oauthCode = code;
             return 'authorized';
         }

@@ -22,6 +22,10 @@ export interface WxLoginSession {
     state: string;
     jar: CookieJar;
     uuid: string;
+    /** 渠道专属二维码页 / 轮询请求头（UA、Referer）。 */
+    requestHeaders?: Record<string, string>;
+    /** 上次轮询的 errcode，用于官方的 last= 参数。 */
+    lastPollCode?: string;
     oauthCode?: string;
     openid?: string;
     nickname?: string;
