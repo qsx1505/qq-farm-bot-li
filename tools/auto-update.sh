@@ -52,30 +52,46 @@ log "上游新提交 $AHEAD 个：$(git log --oneline HEAD..upstream/main | tr '
 
 # 2) merge（任何冲突 → abort + 报告，等人工）
 if ! timeout 120 git -c user.name="auto-update" -c user.email="auto@local" merge upstream/main --no-edit >>"$LOG" 2>&1; then
-  # 冲突分两类：dist 构建产物（每次 build 必然冲突）自动解决；源码冲突才回滚等人工
-  while IFS= read -r f; do
-    [ -z "$f" ] && continue
-    case "$f" in
-      web/dist/*|core/dist/*)
-        if git cat-file -e "upstream/main:$f" 2>/dev/null; then
-          git show "upstream/main:$f" > "$f" 2>/dev/null && git add -- "$f" 2>/dev/null
-        else
-          rm -f "$f"
-          git update-index --force-remove -- "$f" 2>/dev/null
-        fi
-        ;;
-    esac
-  done < <(git diff --name-only --diff-filter=U 2>/dev/null)
-  SRC=$(git diff --name-only --diff-filter=U 2>/dev/null | grep -cE "^web/dist/|^core/dist/" >/dev/null; git diff --name-only --diff-filter=U 2>/dev/null | grep -vcE "^web/dist/|^core/dist/" || true)
-  SRC=${SRC:-0}
-  if [ "$SRC" -gt 0 ]; then
-    SRC_LIST=$(git diff --name-only --diff-filter=U 2>/dev/null | grep -vE "^web/dist/|^core/dist/" | head -5 | tr "\n" " ")
+  # 冲突分两类：dist 构建产物自动解决；源码冲突才回滚等人工。
+  # rename/rename、rename/delete 会同时产生多个 unmerged 路径，
+  # 必须用 git ls-files -u 取完整冲突集并多轮处理直到清零。
+  for round in 1 2 3; do
+    UNMERGED=$(git ls-files -u | awk '{print $4}' | sort -u)
+    [ -z "$UNMERGED" ] && break
+    for f in $UNMERGED; do
+      case "$f" in
+        web/dist/*|core/dist/*)
+          if git cat-file -e "upstream/main:$f" 2>/dev/null; then
+            if git show "upstream/main:$f" > "$f" 2>/dev/null; then
+              git add -- "$f" 2>/dev/null
+            else
+              rm -f "$f"
+              git update-index --force-remove -- "$f" 2>/dev/null
+            fi
+          else
+            rm -f "$f"
+            git update-index --force-remove -- "$f" 2>/dev/null || git rm -f --cached --quiet -- "$f" 2>/dev/null
+          fi
+          ;;
+      esac
+    done
+    log "  dist 冲突处理第 $round 轮，剩余 $(git ls-files -u | wc -l)"
+  done
+  SRC_LEFT=$(git ls-files -u | awk '{print $4}' | sort -u | grep -vcE "^(web|core)/dist/" || true)
+  SRC_LEFT=${SRC_LEFT:-0}
+  if [ "$SRC_LEFT" -gt 0 ]; then
+    SRC_LIST=$(git ls-files -u | awk '{print $4}' | sort -u | grep -vE "^(web|core)/dist/" | head -5 | tr "\n" " ")
     rollback_merge
-    log "merge 源码冲突 $SRC 个（$SRC_LIST），已回滚，等人工处理"
-    set_status "conflict" "上游改动与本地定制冲突（源码 $SRC：$SRC_LIST），已回滚待人工合并"
+    log "merge 源码冲突 $SRC_LEFT 个（$SRC_LIST），已回滚，等人工处理"
+    set_status "conflict" "上游改动与本地定制冲突（源码 $SRC_LEFT：$SRC_LIST），已回滚待人工合并"
     exit 1
   fi
-  # 只剩 dist 已全部解决 → 完成 merge
+  if [ "$(git ls-files -u | wc -l)" -gt 0 ]; then
+    rollback_merge
+    log "dist 冲突未能全部解决，已回滚"
+    set_status "conflict" "dist 冲突处理失败（rename 类），已回滚待人工"
+    exit 1
+  fi
   if ! git -c user.name="auto-update" -c user.email="auto@local" commit --no-edit >>"$LOG" 2>&1; then
     rollback_merge
     log "merge commit 失败，已回滚"
