@@ -204,6 +204,8 @@ function createDataProvider(options) {
         agreeTravelCardRequest: (accountRef, message) => (callWorkerApi(resolveAccountRefId(accountRef), 'agreeTravelCardRequest', message)),
         declineTravelCardRequest: (accountRef, message) => (callWorkerApi(resolveAccountRefId(accountRef), 'declineTravelCardRequest', message)),
         markTravelCardsRead: (accountRef, ids) => (callWorkerApi(resolveAccountRefId(accountRef), 'markTravelCardsRead', ids)),
+        /** 四川图鉴进度奖励：target 是档位门槛（5/10/20/30/40） */
+        claimBookProgressReward: (accountRef, target) => (callWorkerApi(resolveAccountRefId(accountRef), 'claimBookProgressReward', target)),
         giftQixiSachet: (accountRef, friendGid, messageTextId = 15) => (callWorkerApi(resolveAccountRefId(accountRef), 'giftQixiSachet', friendGid, messageTextId)),
         exchangeWeatherCollectorBottle: (accountRef) => (callWorkerApi(resolveAccountRefId(accountRef), 'exchangeWeatherCollectorBottle')),
         getWeatherFriends: (accountRef) => (callWorkerApi(resolveAccountRefId(accountRef), 'getWeatherFriends')),

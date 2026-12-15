@@ -18,6 +18,16 @@ const MAX_LETTER_CLAIMS_PER_TICK = 5;
 const MAX_CARD_CLAIMS_PER_TICK = 5;
 /** 一轮最多主动邀请几个好友同游：避免一次把整个白名单打一遍撞网关限流。 */
 const MAX_INVITES_PER_TICK = 3;
+/** 一轮最多领几个图鉴进度档位（档位一共 5 个，留有余量但不失控）。 */
+const MAX_BOOK_PROGRESS_CLAIMS_PER_TICK = 5;
+/** 一轮最多激活几件文创藏品（只做 0→1 激活，不做升星）。 */
+const MAX_COLLECTION_ACTIVATIONS_PER_TICK = 6;
+/**
+ * 图鉴进度 / 藏品激活是「有就领一次、之后靠 claimed/star 去重」的低频动作，
+ * 但读取快照本身要发 GetCardBook / GetCollections。避免每 10 分钟都打这两个接口，
+ * 用进程内节流：距上次检查不足这个间隔就整块跳过（worker 传进程级对象）。
+ */
+const COLLECT_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 /**
  * 本地补丁：读同游名单前先静默 1.5s。
  * 自动化一轮里 GetTravelInfo / 领奖 / refresh 连发，名单紧跟其后必撞 1000032；
@@ -41,6 +51,8 @@ const TRAVEL_AUTOMATION_KEYS = [
     'travel_auto_claim_settle',
     'travel_auto_claim_pass',
     'travel_auto_claim_card',
+    'travel_auto_claim_book_progress',
+    'travel_auto_activate_collection',
 ];
 /**
  * 同游白名单：只认合法 uid，去重。
@@ -168,7 +180,9 @@ function pickTravelToy(state) {
 }
 /** 一轮自动化；依赖全部注入，便于单测且不直接绑定 worker。 */
 async function runTravelAutomation(automation, deps) {
-    const { getTravelActivity, getTravelPass, claimTravelInitialItem, claimTravelLetter, claimTravelSettle, claimTravelPass, buyTravelFood, placeTravelItem, withdrawTravelDog, deployTravelDog, getTravelCardInbox, claimTravelCardGift, getTravelInvites, sendTravelInvite, acceptTravelInvite, getServerTimeSec, log, 
+    const { getTravelActivity, getTravelPass, claimTravelInitialItem, claimTravelLetter, claimTravelSettle, claimTravelPass, buyTravelFood, placeTravelItem, withdrawTravelDog, deployTravelDog, getTravelCardInbox, claimTravelCardGift, getBookProgress, claimBookProgressReward, getCollectionActivationCandidates, activateCollection, 
+    // 图鉴/藏品低频检查的进程级时间戳对象（worker 传），失败/无变化时也按间隔推进。
+    collectCheckState, getTravelInvites, sendTravelInvite, acceptTravelInvite, getServerTimeSec, log, 
     // 初始道具幂等且无「待领」状态字段，用一个跨轮持有的标记只在进程内成功领一次，
     // 避免每 10 分钟多发一个空请求；失败不置位，下一轮重试。worker 传进程级对象。
     initialClaimState, sleep: pause = sleep, } = deps;
@@ -186,7 +200,7 @@ async function runTravelAutomation(automation, deps) {
     };
     const summary = {
         initial: 0, letters: 0, settle: 0, pass: 0, cards: 0, accepted: 0, invited: 0,
-        bought: 0, trip: 0, guard: 0, errors: 0,
+        bought: 0, trip: 0, guard: 0, bookProgress: 0, collections: 0, errors: 0,
     };
     const run = async (title, action, fn) => {
         try {
@@ -369,6 +383,70 @@ async function runTravelAutomation(automation, deps) {
             await pause(STEP_SPACER_MS);
         }
     }
+    // 4.5) 图鉴进度自动领取 + 文创藏品自动激活（低频区块，共用一次节流）。
+    //      这两类都是「有就做一次、之后靠服务端 claimed/star 去重」的动作，
+    //      但读快照本身要发 GetCardBook / GetCollections，故按进程级时间戳节流，
+    //      避免每 10 分钟都打这两个只读接口（网关限流主因）。
+    const wantBookClaim = automation.travel_auto_claim_book_progress === true && getBookProgress && claimBookProgressReward;
+    const wantCollectionActivate = automation.travel_auto_activate_collection === true && getCollectionActivationCandidates && activateCollection;
+    if (wantBookClaim || wantCollectionActivate) {
+        const nowMs = Date.now();
+        const lastCheck = number(collectCheckState?.lastAt);
+        if (collectCheckState && nowMs - lastCheck < COLLECT_CHECK_INTERVAL_MS) {
+            skip('collect-throttled', '图鉴进度/藏品激活距上次检查不足 30 分钟，跳过本轮');
+        }
+        else {
+            // 推进时间戳：即便本轮读失败也按间隔前进，避免异常时每轮都重试打接口。
+            if (collectCheckState)
+                collectCheckState.lastAt = nowMs;
+            if (wantBookClaim) {
+                const progress = await run('读取图鉴进度', 'read-book-progress', () => getBookProgress());
+                const claimable = (progress?.claimable || [])
+                    .map((target) => Number(target))
+                    .filter((target) => Number.isFinite(target) && target > 0)
+                    .slice(0, MAX_BOOK_PROGRESS_CLAIMS_PER_TICK);
+                if (!claimable.length) {
+                    skip('no-book-progress', `图鉴进度已收集 ${number(progress?.owned)} 种，暂无达标未领的档位`);
+                }
+                else {
+                    for (const target of claimable) {
+                        const result = await run(`领取图鉴进度档位 ${target}`, 'claim-book-progress', () => claimBookProgressReward(target));
+                        if (!result)
+                            break;
+                        summary.bookProgress++;
+                        const rewardText = (result.items || []).map((item) => `${item.name || item.id}×${item.count}`).join('、');
+                        tlog(`已领取图鉴进度档位 ${target}${rewardText ? `（${rewardText}）` : ''}${result.alreadyClaimed ? '（服务端已领）' : ''}`, 'success', {
+                            action: 'claim-book-progress', target,
+                        });
+                        await pause(STEP_SPACER_MS);
+                    }
+                }
+            }
+            if (wantCollectionActivate) {
+                const candidates = await run('读取文创藏品激活候选', 'read-collection-candidates', () => getCollectionActivationCandidates());
+                const list = (candidates || []).slice(0, MAX_COLLECTION_ACTIVATIONS_PER_TICK);
+                if (!list.length) {
+                    skip('no-collection-activate', '文创藏品暂无收集到且未激活的');
+                }
+                else {
+                    for (const item of list) {
+                        const result = await run(`激活文创藏品「${item.name || item.id}」`, 'activate-collection', () => activateCollection({
+                            collectionId: item.id,
+                            expectedStarLevel: 0,
+                            expectedCosts: item.expectedCosts,
+                        }));
+                        if (!result)
+                            break;
+                        summary.collections++;
+                        tlog(`已激活文创藏品「${item.name || item.id}」`, 'success', {
+                            action: 'activate-collection', collectionId: String(item.id),
+                        });
+                        await pause(STEP_SPACER_MS);
+                    }
+                }
+            }
+        }
+    }
     // 5) 自动接受同游邀请：只接受白名单里的好友。接受后直接进入对方的行程，
     //    所以必须排在「自己出发」之前，否则本轮会先自己出发、把邀请晾着。
     let joinedCompanion = false;
@@ -489,7 +567,7 @@ async function runTravelAutomation(automation, deps) {
             }
         }
     }
-    tlog(`宠物旅行自动化本轮结束：初始道具 ${summary.initial}、领信 ${summary.letters}、结算 ${summary.settle}、战令 ${summary.pass}、赠卡 ${summary.cards}、接受邀请 ${summary.accepted}、邀请同游 ${summary.invited}、购买 ${summary.bought}、出发 ${summary.trip}、换岗 ${summary.guard}、异常 ${summary.errors}`, summary.errors ? 'error' : 'ok', summary);
+    tlog(`宠物旅行自动化本轮结束：初始道具 ${summary.initial}、领信 ${summary.letters}、结算 ${summary.settle}、战令 ${summary.pass}、赠卡 ${summary.cards}、图鉴档位 ${summary.bookProgress}、藏品激活 ${summary.collections}、接受邀请 ${summary.accepted}、邀请同游 ${summary.invited}、购买 ${summary.bought}、出发 ${summary.trip}、换岗 ${summary.guard}、异常 ${summary.errors}`, summary.errors ? 'error' : 'ok', summary);
     return { skipped: false, ...summary };
 }
 /**
@@ -678,6 +756,8 @@ let travelAutomation = null;
 let lastIntervalMs = 0;
 /** 进程级初始道具领取标记：成功一次后本进程不再重复请求（服务端本身幂等）。 */
 const initialClaimState = { done: false };
+/** 图鉴进度/藏品激活低频检查的进程级时间戳，避免每轮都打 GetCardBook / GetCollections。 */
+const collectCheckState = { lastAt: 0 };
 /** 单轮定时器回调：注入 worker 进程内的旅行服务（连接上下文由 sendMsgAsync 持有）。 */
 async function runTravelTick(scheduler, isReady) {
     const { log } = require('../utils/utils');
@@ -714,6 +794,17 @@ async function runTravelTick(scheduler, isReady) {
             deployTravelDog: (dogId) => service.deployTravelDog(undefined, dogId),
             getTravelCardInbox: () => service.getTravelCardInbox(),
             claimTravelCardGift: (message) => service.claimTravelCardGift(undefined, message),
+            getBookProgress: () => service.getBookProgress(),
+            claimBookProgressReward: (target) => service.claimBookProgressReward(undefined, target),
+            getCollectionActivationCandidates: () => {
+                const collections = require('../services/collections');
+                return collections.getActivationCandidates();
+            },
+            activateCollection: (input) => {
+                const collections = require('../services/collections');
+                return collections.operateCollections('upgrade', input);
+            },
+            collectCheckState,
             getTravelInvites: () => service.getTravelInvites(),
             sendTravelInvite: (uid) => service.sendTravelInvite(undefined, uid),
             acceptTravelInvite: (uid) => service.acceptTravelInvite(undefined, uid),
