@@ -237,7 +237,7 @@ async function runCloseFriendTick(scheduler, isReady) {
         }
     });
 }
-/** 首跑 150s：与以薯换福 260s、节令 150s 错开写入高峰。 */
+/** 首跑 150s：与节令 150s 错开写入高峰。 */
 const INITIAL_DELAY_MS = 150_000;
 function startCloseFriendTimer(scheduler, isReady) {
     if (!isReady()) {
