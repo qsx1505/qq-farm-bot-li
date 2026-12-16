@@ -36,7 +36,8 @@ fi
 log "===== 检查上游 ====="
 
 # 1) fetch
-if ! timeout 180 git fetch upstream refs/heads/main:refs/remotes/upstream/main >>"$LOG" 2>&1; then
+# 加 + 强制更新：上游若 force-push 重写历史，普通 fetch 会 non-fast-forward 永久失败
+if ! timeout 180 git fetch upstream +refs/heads/main:refs/remotes/upstream/main >>"$LOG" 2>&1; then
   log "fetch 失败"
   set_status "fetch_fail" "拉取上游失败（gh-proxy 网络问题），下次自动重试"
   exit 1
