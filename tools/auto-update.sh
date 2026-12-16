@@ -46,7 +46,21 @@ fi
 AHEAD=$(git rev-list --count HEAD..upstream/main 2>/dev/null)
 if [ "$AHEAD" -eq 0 ]; then
   log "上游无新提交"
-  set_status "ok" "上游无新提交（当前 $(git rev-parse --short upstream/main)）"
+  # 兜底：上游无更新时，本地若有未推送的提交（如手工修复），也同步到自家仓库，
+  # 保证「自家仓库永远跟上本地」，不依赖下一次上游更新才顺带推送。
+  timeout 120 git fetch origin >>"$LOG" 2>&1
+  LOCAL_AHEAD=$(git rev-list --count origin/main..HEAD 2>/dev/null)
+  if [ "${LOCAL_AHEAD:-0}" -gt 0 ]; then
+    if timeout 600 git push origin main >>"$LOG" 2>&1; then
+      log "兜底推送成功：$LOCAL_AHEAD 个本地提交已同步自家仓库"
+      set_status "ok" "上游无新提交；$LOCAL_AHEAD 个本地提交已推送自家"
+    else
+      log "兜底推送失败（下次自动重试）"
+      set_status "ok" "上游无新提交；本地推送失败，下次重试"
+    fi
+    exit 0
+  fi
+  set_status "ok" "上游无新提交（当前 $(git rev-parse --short upstream/main)），本地与自家仓库一致"
   exit 0
 fi
 log "上游新提交 $AHEAD 个：$(git log --oneline HEAD..upstream/main | tr '\n' ' ' | cut -c1-200)"
