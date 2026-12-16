@@ -1954,7 +1954,11 @@ function createTravelService(deps: any) {
             return {
                 id: num(tier.tier_id) || 0,
                 state: num(tier.state) || 0,
-                rewards: (tier.reward || []).map(itemDto),
+                // field 3 = paid_reward（进阶轨）：点券×688、川蜀远山、麻将等
+                rewards: (tier.paid_reward || []).map(itemDto),
+                // field 5 = free_reward（免费轨）：金豆豆×200、种子礼包、小铜锅等
+                // proto 原先漏了 field 5，前端只能拿进阶那份凑两栏，遂有「免费档错误」
+                freeRewards: (tier.free_reward || []).map(itemDto),
                 conditions,
             };
         });
