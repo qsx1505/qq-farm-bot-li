@@ -21,8 +21,6 @@ const freeLeft = computed(() => Number(lab.value?.freeRemaining ?? lab.value?.qu
 const paidLeft = computed(() => Number(lab.value?.paidRemaining ?? lab.value?.quota?.paidLeft) || 0)
 const freeLimit = computed(() => Number(lab.value?.freeTotal ?? lab.value?.quota?.freeLimit) || 0)
 const paidLimit = computed(() => Number(lab.value?.paidTotal ?? lab.value?.quota?.paidLimit) || 0)
-const nextPrice = computed(() => Number(lab.value?.paidPrice ?? lab.value?.quota?.nextPrice) || 0)
-const paidMode = computed(() => lab.value?.quota?.paid ?? (freeLeft.value <= 0 && paidLeft.value > 0))
 const resetAtMs = computed(() => Number(lab.value?.resetTimeMs ?? lab.value?.quota?.resetAtMs) || 0)
 const expired = computed(() => resetAtMs.value > 0 && resetAtMs.value <= Number(state.value?.serverTime || Date.now()))
 const requiredLevel = computed(() => Number(lab.value?.requiredLevel ?? 26))
@@ -140,10 +138,6 @@ function research(animal: any) {
           <div class="lab-quota__item">
             <span>点券次数</span>
             <strong>{{ paidLeft }}/{{ paidLimit }}</strong>
-          </div>
-          <div class="lab-quota__item">
-            <span>当前档位</span>
-            <strong>{{ paidMode ? `点券 ${nextPrice}/次` : '松果免费' }}</strong>
           </div>
           <div class="lab-quota__item">
             <span>下次刷新</span>
