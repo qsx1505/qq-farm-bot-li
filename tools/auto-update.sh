@@ -35,6 +35,27 @@ fi
 
 log "===== 检查上游 ====="
 
+# 0) 自愈：清掉会卡死 merge 的陈旧状态（历史上 rebase 中断 / merge 回滚残留）
+# (a) .git/rebase-apply / rebase-merge：人工 rebase 中断留下的，会让 git merge 连冲突态都进不去
+for d in .git/rebase-apply .git/rebase-merge; do
+  if [ -d "$d" ] && ! pgrep -f "git.*rebase" >/dev/null 2>&1; then
+    mv "$d" "/tmp/stale-$(basename "$d")-$(date +%m%d-%H%M%S)" 2>/dev/null && log "清理陈旧 rebase 状态：$d"
+  fi
+done
+# (b) 与上游内容逐字节相同的 untracked 文件：上次 merge 被 abort 后的残留，
+#     会让下次 merge 直接报「untracked working tree files would be overwritten」
+CLEANED=0
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  if git cat-file -e "upstream/main:$f" 2>/dev/null && git show "upstream/main:$f" 2>/dev/null | cmp -s - "$f"; then
+    rm -f -- "$f" && CLEANED=$((CLEANED+1))
+  fi
+done <<EOF
+$(git ls-files -o --exclude-standard 2>/dev/null)
+EOF
+[ "$CLEANED" -gt 0 ] && log "清理 merge 残留 untracked $CLEANED 个（内容与上游一致）"
+find . -type d -empty -not -path "./.git/*" -delete 2>/dev/null
+
 # 1) fetch
 # 加 + 强制更新：上游若 force-push 重写历史，普通 fetch 会 non-fast-forward 永久失败
 if ! timeout 180 git fetch upstream +refs/heads/main:refs/remotes/upstream/main >>"$LOG" 2>&1; then
@@ -67,6 +88,14 @@ log "上游新提交 $AHEAD 个：$(git log --oneline HEAD..upstream/main | tr '
 
 # 2) merge（任何冲突 → abort + 报告，等人工）
 if ! timeout 120 git -c user.name="auto-update" -c user.email="auto@local" merge upstream/main --no-edit >>"$LOG" 2>&1; then
+  # merge 连冲突态都没进入（如被 untracked 拦住）→ 直接给出真实原因
+  if [ ! -f .git/MERGE_HEAD ] && [ "$(git ls-files -u | wc -l)" -eq 0 ]; then
+    MERGE_ERR=$(tail -30 "$LOG" | grep -m1 -E "error:|fatal:" | cut -c1-160)
+    rollback_merge
+    log "merge 未能开始：${MERGE_ERR:-未知原因}"
+    set_status "conflict" "merge 未能开始，已回滚：${MERGE_ERR:-未知原因}"
+    exit 1
+  fi
   # 冲突分两类：dist 构建产物自动解决；源码冲突才回滚等人工。
   # rename/rename、rename/delete 会同时产生多个 unmerged 路径，
   # 必须用 git ls-files -u 取完整冲突集并多轮处理直到清零。
