@@ -24,6 +24,7 @@ import GiftCodeRedeemCard from '@/components/settings/GiftCodeRedeemCard.vue'
 import GameResourceSyncPanel from '@/components/settings/GameResourceSyncPanel.vue'
 import UsersPanel from '@/components/settings/UsersPanel.vue'
 import MyStatusCard from '@/components/settings/MyStatusCard.vue'
+import HarvestLinkSettings from '@/components/settings/HarvestLinkSettings.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -1080,6 +1081,8 @@ const localAutomationSettings = ref({
     friend_bad: true,
     friend_help_exp_limit: false,
     friend_help_protect_dog_ignore_exp_limit: true,
+    friend_close_help_harvest: true,
+    friend_close_help_plant: true,
     fertilizer_gift: false,
     fertilizer_buy_organic: false,
     fertilizer_buy_normal: false,
@@ -1144,6 +1147,8 @@ function syncLocalAutomationSettings() {
         friend_bad: false,
         friend_help_exp_limit: false,
         friend_help_protect_dog_ignore_exp_limit: true,
+        friend_close_help_harvest: true,
+        friend_close_help_plant: true,
         fertilizer_gift: false,
         fertilizer_buy_organic: false,
         fertilizer_buy_normal: false,
@@ -1184,6 +1189,8 @@ function syncLocalAutomationSettings() {
         friend_bad: false,
         friend_help_exp_limit: false,
         friend_help_protect_dog_ignore_exp_limit: true,
+        friend_close_help_harvest: true,
+        friend_close_help_plant: true,
         fertilizer_gift: false,
         fertilizer_buy_organic: false,
         fertilizer_buy_normal: false,
@@ -2243,6 +2250,14 @@ onBeforeUnmount(() => {
           </div>
 
           <AccountKeepAliveCard @notify="showAlert" />
+
+          <!-- 收获关联（大小号）：仅模型层，联动收获链路尚未接入 -->
+          <HarvestLinkSettings
+            v-if="currentAccountId"
+            :account-id="currentAccountId"
+            :accounts="accounts"
+            @open-account="selectAccount({ id: $event })"
+          />
 
           <AccountModal
             :show="showModal"
